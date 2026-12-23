@@ -1,0 +1,55 @@
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Cần đặt DB_PASSWORD trong .env}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes: [db:/var/lib/mysql]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 3s
+      retries: 40
+
+  web:
+    image: wordpress:7.2-php8.3-apache
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    # Chỉ mở trên máy này. Ra Internet thì đặt sau reverse proxy có HTTPS.
+    ports: ["127.0.0.1:8080:80"]
+    environment: &wp
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: define('DISALLOW_FILE_EDIT', true);
+    volumes:
+      - site:/var/www/html
+      - ./plugin/truyen-hoc-sinh:/var/www/html/wp-content/plugins/truyen-hoc-sinh:ro
+      - ./theme/ke-truyen:/var/www/html/wp-content/themes/ke-truyen:ro
+
+  # Chỉ chạy khi gọi: docker compose run --rm cli ...
+  cli:
+    image: wordpress:cli-php8.3
+    profiles: [cli]
+    user: "33:33"
+    depends_on: [web]
+    environment:
+      <<: *wp
+      HOME: /tmp
+      SITE_URL: ${SITE_URL:-http://localhost:8080}
+      SITE_TITLE: ${SITE_TITLE:-Truyện của chúng mình}
+      ADMIN_USER: ${ADMIN_USER:-quantri}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-quantri@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Cần đặt ADMIN_PASSWORD trong .env}
+    volumes:
+      - site:/var/www/html
+      - ./plugin/truyen-hoc-sinh:/var/www/html/wp-content/plugins/truyen-hoc-sinh:ro
+      - ./theme/ke-truyen:/var/www/html/wp-content/themes/ke-truyen:ro
+      - .:/truyen:ro
+
+volumes:
+  db:
+  site:
