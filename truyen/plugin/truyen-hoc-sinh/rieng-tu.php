@@ -34,3 +34,21 @@ add_filter('xmlrpc_enabled', '__return_false');
 add_filter('comments_open', '__return_false');
 add_filter('pings_open', '__return_false');
 remove_action('wp_head', 'wp_generator');
+
+// Chặn dò mật khẩu: 10 lần sai trong 15 phút cho mỗi cặp địa chỉ và tên đăng nhập.
+// Không khóa theo địa chỉ, vì cả trường thường ra mạng bằng chung một IP.
+// CF-Connecting-IP tin được vì cổng web chỉ mở trên máy này, bên ngoài phải đi qua Cloudflare.
+function ths_login_key(string $name): string {
+    $ip = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '';
+    return 'ths_sai_' . md5($ip . '|' . mb_strtolower(trim($name)));
+}
+add_filter('authenticate', function ($user, $name) {
+    if (!$name || (int) get_transient(ths_login_key($name)) < 10) return $user;
+    return new WP_Error('ths_khoa', 'Sai quá nhiều lần. Đợi 15 phút. Too many attempts, wait 15 minutes. 15분 뒤에 다시 시도해 주세요.');
+}, 99, 2);
+add_action('wp_login_failed', function ($name): void {
+    $key = ths_login_key((string) $name);
+    $count = (int) get_transient($key);
+    if ($count < 10) set_transient($key, $count + 1, 15 * MINUTE_IN_SECONDS);
+});
+add_action('wp_login', function ($name): void { delete_transient(ths_login_key($name)); });

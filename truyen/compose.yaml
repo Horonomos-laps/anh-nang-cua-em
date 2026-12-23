@@ -30,6 +30,16 @@ services:
       - ./plugin/truyen-hoc-sinh:/var/www/html/wp-content/plugins/truyen-hoc-sinh:ro
       - ./theme/ke-truyen:/var/www/html/wp-content/themes/ke-truyen:ro
 
+  # Đưa trang ra Internet: docker compose --profile tunnel up -d
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: [tunnel]
+    depends_on: [web]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+
   # Chỉ chạy khi gọi: docker compose run --rm cli ...
   cli:
     image: wordpress:cli-php8.3

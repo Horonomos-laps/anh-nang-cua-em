@@ -14,6 +14,9 @@ if ! wp core is-installed 2>/dev/null; then
   wp option update show_avatars 0
   wp option update timezone_string "${TZ_NAME:-Asia/Seoul}"
 fi
+# Đổi SITE_URL trong .env rồi chạy lại là đổi được địa chỉ trang.
+wp option update home "$SITE_URL" >/dev/null
+wp option update siteurl "$SITE_URL" >/dev/null
 wp rewrite structure '/%postname%/' >/dev/null
 wp plugin activate truyen-hoc-sinh
 wp theme activate ke-truyen
