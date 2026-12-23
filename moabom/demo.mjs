@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createApp } from './server.mjs'
 import { easyPassword, setUser } from './store.mjs'
 
-const dir = mkdtempSync(join(tmpdir(), 'bang-truyen-'))
+const dir = mkdtempSync(join(tmpdir(), 'moabom-'))
 const demo = { board: 'goc-sang-tao', users: { gv: 'giaovien-mau', hs: 'hocsinh-mau' } }
 const { server, store } = createApp({ dataDir: dir, demo })
 for (const [role, name] of Object.entries(demo.users)) await setUser(store, name, role, easyPassword())

@@ -35,7 +35,7 @@ export async function archiveDigest(path) {
 }
 
 export function makeArchive(store, board) {
-  const dir = mkdtempSync(join(tmpdir(), 'sd-archive-'))
+  const dir = mkdtempSync(join(tmpdir(), 'moabom-archive-'))
   const path = join(dir, 'board.sqlite')
   const clean = () => rmSync(dir, { recursive: true, force: true })
   let output

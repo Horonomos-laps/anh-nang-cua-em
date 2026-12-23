@@ -25,7 +25,7 @@ Tài khoản dùng tên đăng nhập và mật khẩu nội bộ. Giáo viên v
 
 1. Trên Ubuntu, đặt `DATA_DIR` trỏ đến thư mục dữ liệu bền vững trước khi chạy cả `npm run teacher -- <tên>` lẫn `npm start`. Ứng dụng lưu tài khoản, bảng, bài đăng, ảnh, video, ghi âm và bình luận trong SQLite tại thư mục này.
 2. Đưa dịch vụ Node lên một địa chỉ HTTPS mà Vercel truy cập được, qua proxy hoặc tunnel đã có trên Ubuntu. Chạy ứng dụng với `SECURE=1` và `PUBLIC_ORIGIN` là địa chỉ mà học sinh mở, ví dụ `https://hoc-sd.vercel.app`.
-3. Trong Vercel, chọn **Root Directory** là `bang-truyen`. Thêm biến dự án `SD_BACKEND_ORIGIN` với địa chỉ HTTPS của backend. Dùng địa chỉ gốc, ví dụ `https://api.example.org`, bỏ dấu gạch chéo cuối. Tệp `vercel.json` phục vụ giao diện từ `public/` và chuyển yêu cầu API và tệp đính kèm về Ubuntu.
+3. Trong Vercel, chọn **Root Directory** là `moabom`. Thêm biến dự án `SD_BACKEND_ORIGIN` với địa chỉ HTTPS của backend. Dùng địa chỉ gốc, ví dụ `https://api.example.org`, bỏ dấu gạch chéo cuối. Tệp `vercel.json` phục vụ giao diện từ `public/` và chuyển yêu cầu API và tệp đính kèm về Ubuntu.
 4. Sau khi triển khai, kiểm tra qua tên miền Vercel bằng tài khoản thử. Tạo lớp, mở bảng riêng bằng tài khoản học sinh, thử tải tệp 25 MB qua proxy và mở bảng trên hai thiết bị để kiểm tra cập nhật.
 
 Khi đổi tên miền chính, cập nhật `PUBLIC_ORIGIN`. Dùng cùng một tên miền Vercel để đăng nhập và chia sẻ bảng.
