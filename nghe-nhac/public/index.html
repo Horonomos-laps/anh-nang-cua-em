@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nghe nhạc</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" type="module"></script>
+<body class="app">
+<section class="deck" aria-label="Trình phát">
+<svg class="tape" viewBox="0 0 320 204" aria-hidden="true">
+<rect class="shell" width="320" height="204" rx="14"/>
+<path class="edge" d="M66 204l10-40h168l10 40z"/>
+<rect class="label" x="20" y="18" width="280" height="132" rx="7"/>
+<path class="rule" d="M34 44h252"/>
+<rect class="stripe" x="20" y="60" width="280" height="68"/>
+<rect class="window" x="72" y="68" width="176" height="52" rx="26"/>
+<clipPath id="glass"><rect x="72" y="68" width="176" height="52" rx="26"/></clipPath>
+<g clip-path="url(#glass)"><circle class="wound" id="left" cx="104" cy="94" r="44"/><circle class="wound" id="right" cx="216" cy="94" r="22"/></g>
+<g class="reel"><circle cx="104" cy="94" r="17"/><path d="M104 80v7M104 101v7M91.9 87l6 3.5M110 97.5l6 3.5M91.9 101l6-3.5M110 90.5l6-3.5"/></g>
+<g class="reel"><circle cx="216" cy="94" r="17"/><path d="M216 80v7M216 101v7M203.9 87l6 3.5M222 97.5l6 3.5M203.9 101l6-3.5M222 90.5l6-3.5"/></g>
+<g class="hole"><circle cx="104" cy="186" r="5"/><circle cx="216" cy="186" r="5"/><circle cx="138" cy="180" r="4"/><circle cx="182" cy="180" r="4"/></g>
+</svg>
+<div class="now"><h2 id="title">Chưa chọn bài</h2><p id="artist"></p></div>
+<div class="seek"><time id="elapsed">0:00</time><input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Tua bài hát" disabled><time id="total">0:00</time></div>
+<div class="controls">
+<button id="shuffle" aria-pressed="false" aria-label="Trộn bài" title="Trộn bài"><svg viewBox="0 0 24 24"><path d="M3 6h3c6 0 6 12 12 12h3M3 18h3c2 0 3.3-1.3 4.3-3M13.7 9C14.7 7.3 16 6 18 6h3M18 3l3 3-3 3M18 15l3 3-3 3"/></svg></button>
+<button id="prev" aria-label="Bài trước" title="Bài trước"><svg viewBox="0 0 24 24"><path class="solid" d="M19 5v14L8 12zM5 5h1.5v14H5z"/></svg></button>
+<button id="play" aria-label="Phát" title="Phát"><svg viewBox="0 0 24 24"><path class="solid when-paused" d="M7 4l13 8-13 8z"/><path class="solid when-playing" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+<button id="next" aria-label="Bài tiếp" title="Bài tiếp"><svg viewBox="0 0 24 24"><path class="solid" d="M5 5v14l11-7zM17.5 5H19v14h-1.5z"/></svg></button>
+<button id="repeat" data-mode="off"><svg viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 15l-3 3 3 3"/><text x="12" y="15">1</text></svg></button>
+</div>
+<label class="volume">Âm lượng<input id="volume" type="range" min="0" max="1" step="0.01" value="1"></label>
+</section>
+<main>
+<header>
+<h1>Kệ băng</h1>
+<label class="button">Thêm nhạc<input id="files" type="file" accept=".mp3,.m4a,.aac,.ogg,.opus,.flac,.wav" multiple></label>
+<a class="button" id="account" href="/account">Tài khoản</a>
+<form method="post" action="/logout"><button class="button" id="logout">Đăng xuất</button></form>
+</header>
+<input id="search" type="search" placeholder="Tìm bài hoặc ca sĩ" aria-label="Tìm bài hoặc ca sĩ">
+<p id="status" role="status"></p>
+<ul id="shelf"></ul>
+</main>
+<audio id="audio" preload="metadata"></audio>
+</body>
+</html>
