@@ -5,6 +5,7 @@ export const LANG_NAMES = {
 }
 export const WORDS = {
   vi: {
+    font: 'Kiểu chữ', fontHand: 'Chữ viết tay', fontPlain: 'Chữ thường',
     home: 'Các lớp', newClass: 'Tạo lớp', className: 'Tên lớp',
     noClasses: 'Chưa có lớp nào. Tạo lớp đầu tiên để bắt đầu.', noClasses2: 'Em chưa ở lớp nào. Nhờ thầy cô thêm em vào lớp.', boardCount: '{n} bảng',
     studentCount: '{n} học sinh', editClass: 'Sửa lớp', archive: 'Lưu trữ lớp',
@@ -43,6 +44,7 @@ export const WORDS = {
     e_full: 'Bảng đã đầy.', e_server: 'Máy chủ gặp lỗi. Thử lại sau.', e_net: 'Không kết nối được máy chủ.'
   },
   ko: {
+    font: '글꼴', fontHand: '손글씨', fontPlain: '기본 글꼴',
     home: '학급 목록', newClass: '학급 만들기', className: '학급 이름',
     noClasses: '아직 학급이 없습니다. 첫 학급을 만들어 보세요.', noClasses2: '아직 속한 학급이 없습니다. 선생님께 추가해 달라고 하세요.', boardCount: '게시판 {n}개',
     studentCount: '학생 {n}명', editClass: '학급 수정', archive: '학급 보관',
@@ -81,6 +83,7 @@ export const WORDS = {
     e_full: '게시판이 가득 찼습니다.', e_server: '서버에 문제가 생겼습니다. 잠시 뒤 다시 해 주세요.', e_net: '서버에 연결할 수 없습니다.'
   },
   en: {
+    font: 'Font', fontHand: 'Handwriting', fontPlain: 'Plain',
     home: 'Classes', newClass: 'New class', className: 'Class name',
     noClasses: 'No classes yet. Create the first one to start.', noClasses2: 'You are not in a class yet. Ask your teacher to add you.', boardCount: '{n} boards',
     studentCount: '{n} students', editClass: 'Edit class', archive: 'Archive class',

@@ -41,6 +41,13 @@ function menu(id, label, button, items, current, choose) {
     el('div', {}, items.map(([value, text]) => el('button', {
       type: 'button', 'aria-pressed': String(value === current), onclick: () => { box.open = false; choose(value) }
     }, text))))
+  // Đẩy danh sách vào trong màn hình khi nút nằm sát mép.
+  box.ontoggle = () => {
+    const list = box.lastChild
+    list.style.translate = ''
+    const { left, right } = list.getBoundingClientRect()
+    if (box.open) list.style.translate = `${left < 8 ? 8 - left : Math.min(0, innerWidth - 8 - right)}px`
+  }
   return box
 }
 addEventListener('click', e => { for (const box of document.querySelectorAll('.menu[open]')) if (!box.contains(e.target)) box.open = false })
@@ -117,8 +124,14 @@ const swatches = (legend, name, items, chosen) => el('fieldset', {}, el('legend'
   el('div', { className: 'swatches' }, items.map(([value, className], i) =>
     el('span', { className: 'swatch ' + className }, el('input', { type: 'radio', name, value, defaultChecked: value === chosen, 'aria-label': `${legend} ${i + 1}` })))))
 const check = (name, label, checked, help) => el('label', { className: 'check' }, el('input', { type: 'checkbox', name, defaultChecked: checked }), label, help && el('small', {}, help))
-const languagePicker = again => menu('ngon-ngu', LANG_NAMES[ui], icon(GLOBE), Object.keys(WORDS).map(code => [code, LANG_NAMES[code]]), ui,
-  code => { ui = code; store.set('ui', ui); again() })
+let font = store.get('font') === 'thuong' ? 'thuong' : 'tay'
+document.documentElement.dataset.font = font
+// Hai lựa chọn của riêng từng người: ngôn ngữ giao diện và kiểu chữ.
+const languagePicker = again => el('div', { className: 'row' },
+  menu('ngon-ngu', LANG_NAMES[ui], icon(GLOBE), Object.keys(WORDS).map(code => [code, LANG_NAMES[code]]), ui,
+    code => { ui = code; store.set('ui', ui); again() }),
+  menu('kieu-chu', t('font'), 'Aa', [['tay', t('fontHand')], ['thuong', t('fontPlain')]], font,
+    key => { font = key; store.set('font', font); document.documentElement.dataset.font = font; again() }))
 
 function boardForm(board, done, inClass) {
   const b = board ?? { title: '', about: '', color: 'kem', columns: [], review: false, open: true, comments: true, public: false }

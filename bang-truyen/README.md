@@ -60,4 +60,4 @@ Tắt máy chủ rồi chép cả thư mục `data/`.
 npm test
 ```
 
-Phông Patrick Hand, Pangolin (chữ Kirin) và Gaegu (chữ Hàn) dùng giấy phép OFL (`public/fonts/LICENSE.txt`). `public/qrcode.js` là qrcode-generator 2.0.4 của Kazuhiko Arase, giấy phép MIT.
+Mỗi người chọn chữ viết tay hoặc chữ thường ở nút **Aa**. Các phông Patrick Hand, Pangolin (chữ Kirin), Gaegu (chữ Hàn) và Nunito dùng giấy phép OFL (`public/fonts/LICENSE.txt`). `public/qrcode.js` là qrcode-generator 2.0.4 của Kazuhiko Arase, giấy phép MIT.

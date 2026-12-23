@@ -6,7 +6,8 @@ import { checkPassword, digest, easyPassword, Limiter, MIN_PASSWORD, newSession,
 
 const root = import.meta.dirname
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
-const STATIC = ['style.css', 'app.js', 'words.js', 'qrcode.js', 'icon.svg', 'fonts/latin.woff2', 'fonts/vietnamese.woff2', 'fonts/cyrillic.woff2', 'fonts/latin-ext.woff2', 'fonts/cyrillic-ext.woff2', 'fonts/korean.woff2']
+const STATIC = ['style.css', 'app.js', 'words.js', 'qrcode.js', 'icon.svg', 'fonts/latin.woff2', 'fonts/vietnamese.woff2', 'fonts/cyrillic.woff2', 'fonts/latin-ext.woff2', 'fonts/cyrillic-ext.woff2', 'fonts/korean.woff2',
+  ...['latin', 'latin-ext', 'vietnamese', 'cyrillic', 'cyrillic-ext'].map(name => `fonts/nunito-${name}.woff2`)]
 export const COLORS = ['kem', 'suong', 'hong', 'la', 'tim', 'dem']
 export const LANGS = ['ko', 'en', 'vi', 'ru', 'mn', 'uz', 'kk', 'km', 'si', 'zh', 'ja', 'th', 'other']
 const PAPERS = 6
