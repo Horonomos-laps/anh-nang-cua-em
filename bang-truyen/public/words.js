@@ -1,10 +1,26 @@
 // Chữ trên giao diện. Thêm ngôn ngữ mới bằng cách thêm một khối cùng khóa.
+import { EXTRA_WORDS } from './words-extra.js'
+import { PERSONAL_WORDS } from './personal-words.js'
 export const LANG_NAMES = {
   ko: '한국어', en: 'English', vi: 'Tiếng Việt', ru: 'Русский', mn: 'Монгол', uz: 'Oʻzbekcha', kk: 'Қазақша',
   km: 'ភាសាខ្មែរ', si: 'සිංහල', zh: '中文', ja: '日本語', th: 'ไทย', other: '…'
 }
 export const WORDS = {
   vi: {
+    commentEmoji: 'Emoji',
+    loginSchool: 'Dùng tên đăng nhập và mật khẩu thầy cô cấp cho em.',
+    tryDemo: 'Dùng thử với dữ liệu mẫu', demoStudent: 'Thử vai học sinh', demoTeacher: 'Thử vai giáo viên', demoBoard: 'Mở bảng mẫu',
+    language: 'Ngôn ngữ giao diện',
+    school: 'Trường SD', appName: 'Moabom', overview: 'Trang chủ', classroom: 'Không gian lớp học',
+    heroTitle: 'Cùng học, cùng chia sẻ.', heroText: 'Mở lớp của em để đọc, đăng bài và góp ý cùng các bạn.',
+    myClasses: 'Lớp học của em', searchClasses: 'Tìm lớp học', searchBoards: 'Tìm bảng', noMatches: 'Không tìm thấy kết quả.',
+    browseClasses: 'Xem các lớp', goToBoards: 'Xem các bảng', activeClass: 'Đang hoạt động', schoolWorkspace: 'Bảng học tập của trường SD',
+    layout: 'Bố cục', grid: 'Lưới', gridDescription: 'Thẻ bài xếp tự động.', groups: 'Theo cột', groupsDescription: 'Gom bài theo chủ đề.',
+    defaultColumns: 'Câu hỏi\nÝ tưởng\nBài làm', classOnly: 'Riêng tư · Trong lớp', linkAccess: 'Ai có link cũng xem được',
+    addHere: 'Thêm bài vào {n}', myPosts: 'Bài của em', postTitle: 'Tiêu đề', postBody: 'Nội dung bài viết',
+    feedback: 'Lời nhắn của giáo viên', returnPost: 'Yêu cầu sửa', returned: 'Cần sửa', resubmit: 'Gửi lại để duyệt',
+    returnedNotice: 'Đã gửi lời nhắn riêng cho học sinh.', e_feedback: 'Hãy viết lời nhắn trước khi trả bài.',
+    e_reviewChanged: 'Bài đã đổi trạng thái. Tải lại bảng để xem bản mới.',
     translate: 'Dịch', noTranslate: 'Không dịch', translated: 'Dịch máy từ {n}', original: 'Xem bản gốc', showTranslated: 'Xem bản dịch',
     e_tr: 'Chưa dịch được. Thử lại sau.', e_trFull: 'Đã hết lượt dịch của tháng này.', e_trNone: 'Trình duyệt này không tự dịch được. Dùng Chrome trên máy tính.', e_trLang: 'Trình duyệt chưa dịch được từ {n}.',
     font: 'Kiểu chữ', fontHand: 'Chữ viết tay', fontPlain: 'Chữ thường',
@@ -46,6 +62,20 @@ export const WORDS = {
     e_full: 'Bảng đã đầy.', e_server: 'Máy chủ gặp lỗi. Thử lại sau.', e_net: 'Không kết nối được máy chủ.'
   },
   ko: {
+    commentEmoji: '이모지',
+    loginSchool: '선생님이 준 아이디와 비밀번호를 사용하세요.',
+    tryDemo: '예시 데이터로 체험하기', demoStudent: '학생으로 체험', demoTeacher: '교사로 체험', demoBoard: '예시 게시판 열기',
+    language: '화면 언어',
+    school: 'SD 학교', appName: '모아봄', overview: '홈', classroom: '학급 공간',
+    heroTitle: '함께 배우고 나눠요.', heroText: '학급에서 글을 읽고, 올리고, 친구들과 의견을 나눠요.',
+    myClasses: '내 학급', searchClasses: '학급 검색', searchBoards: '게시판 검색', noMatches: '검색 결과가 없습니다.',
+    browseClasses: '학급 보기', goToBoards: '게시판 보기', activeClass: '활동 중', schoolWorkspace: 'SD 학교 학습 게시판',
+    layout: '레이아웃', grid: '격자', gridDescription: '카드를 자동으로 정렬합니다.', groups: '열', groupsDescription: '주제별로 글을 모읍니다.',
+    defaultColumns: '질문\n아이디어\n과제', classOnly: '학급 전용', linkAccess: '링크가 있는 사람은 볼 수 있음',
+    addHere: '{n}에 글 추가', myPosts: '내 글', postTitle: '제목', postBody: '글 내용',
+    feedback: '선생님의 피드백', returnPost: '수정 요청', returned: '수정 필요', resubmit: '다시 제출',
+    returnedNotice: '학생에게 비공개 피드백을 보냈습니다.', e_feedback: '수정을 요청하기 전에 피드백을 적어 주세요.',
+    e_reviewChanged: '글 상태가 바뀌었습니다. 새로고침해 주세요.',
     translate: '번역', noTranslate: '번역 안 함', translated: '{n}에서 기계 번역', original: '원문 보기', showTranslated: '번역 보기',
     e_tr: '번역하지 못했습니다. 잠시 뒤 다시 해 주세요.', e_trFull: '이번 달 번역 한도를 다 썼습니다.', e_trNone: '이 브라우저는 자동 번역을 지원하지 않습니다. 컴퓨터의 Chrome을 써 주세요.', e_trLang: '이 브라우저는 다음 언어를 번역하지 못합니다: {n}',
     font: '글꼴', fontHand: '손글씨', fontPlain: '기본 글꼴',
@@ -87,6 +117,20 @@ export const WORDS = {
     e_full: '게시판이 가득 찼습니다.', e_server: '서버에 문제가 생겼습니다. 잠시 뒤 다시 해 주세요.', e_net: '서버에 연결할 수 없습니다.'
   },
   en: {
+    commentEmoji: 'Emoji',
+    loginSchool: 'Use the username and password your teacher gave you.',
+    tryDemo: 'Try with sample data', demoStudent: 'Try as student', demoTeacher: 'Try as teacher', demoBoard: 'Open sample board',
+    language: 'Display language',
+    school: 'SD School', appName: 'Moabom', overview: 'Home', classroom: 'Class workspace',
+    heroTitle: 'Learn and share together.', heroText: 'Open your class to read, post and give feedback with your classmates.',
+    myClasses: 'My classes', searchClasses: 'Find a class', searchBoards: 'Find a board', noMatches: 'No results found.',
+    browseClasses: 'Browse classes', goToBoards: 'View boards', activeClass: 'Active', schoolWorkspace: 'SD School learning workspace',
+    layout: 'Layout', grid: 'Grid', gridDescription: 'Arrange cards automatically.', groups: 'Columns', groupsDescription: 'Group posts by topic.',
+    defaultColumns: 'Questions\nIdeas\nClasswork', classOnly: 'Private · Class members', linkAccess: 'Anyone with the link can view',
+    addHere: 'Add a post to {n}', myPosts: 'My posts', postTitle: 'Title', postBody: 'Post content',
+    feedback: 'Teacher feedback', returnPost: 'Request changes', returned: 'Needs changes', resubmit: 'Resubmit for approval',
+    returnedNotice: 'Private feedback sent to the student.', e_feedback: 'Write some feedback before requesting changes.',
+    e_reviewChanged: 'This post changed status. Reload the board for the latest version.',
     translate: 'Translate', noTranslate: 'Do not translate', translated: 'Machine translated from {n}', original: 'Show original', showTranslated: 'Show translation',
     e_tr: 'Could not translate. Try again later.', e_trFull: 'This month\'s translation limit is used up.', e_trNone: 'This browser cannot translate. Use Chrome on a computer.', e_trLang: 'This browser cannot translate from {n}.',
     font: 'Font', fontHand: 'Handwriting', fontPlain: 'Plain',
@@ -126,5 +170,8 @@ export const WORDS = {
     e_missing: 'This board or post could not be found.', e_title: 'The board needs a name.', e_columns: 'Use up to 8 columns.', e_lang: 'Choose the language of your post.', e_pen: 'Add a pen name.', e_empty: 'Write something, or add a picture or link.',
     e_wait: 'Too many attempts. Wait 15 minutes.', e_login: 'Incorrect username or password.', e_closed: 'This board is closed to new posts.', e_slow: 'That was a bit fast. Wait a few minutes and try again.',
     e_full: 'This board is full.', e_server: 'The server had a problem. Try again later.', e_net: 'Could not reach the server.'
-  }
+  },
+  ...EXTRA_WORDS
 }
+
+for (const [code, words] of Object.entries(PERSONAL_WORDS)) Object.assign(WORDS[code], words)
