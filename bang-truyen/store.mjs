@@ -44,9 +44,14 @@ export function openStore(dir) {
       paper INTEGER NOT NULL, col INTEGER NOT NULL, approved INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0,
       author TEXT REFERENCES users(name) ON DELETE SET NULL, created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS posts_board ON posts(board);
+    CREATE TABLE IF NOT EXISTS post_feedback (
+      post INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE, note TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS images (
       post INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE, key TEXT NOT NULL,
       width INTEGER NOT NULL, height INTEGER NOT NULL, data BLOB NOT NULL);
+    CREATE TABLE IF NOT EXISTS media (
+      post INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE, key TEXT NOT NULL,
+      name TEXT NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS comments (
       id INTEGER PRIMARY KEY, post INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, body TEXT NOT NULL,
       pen TEXT NOT NULL, author TEXT REFERENCES users(name) ON DELETE SET NULL, created INTEGER NOT NULL);
@@ -58,6 +63,31 @@ export function openStore(dir) {
     CREATE TABLE IF NOT EXISTS hearts (
       post INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
       user TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE, PRIMARY KEY (post, user));
+    CREATE TABLE IF NOT EXISTS profiles (
+      user TEXT PRIMARY KEY REFERENCES users(name) ON DELETE CASCADE,
+      name TEXT NOT NULL DEFAULT '', bio TEXT NOT NULL DEFAULT '',
+      avatar TEXT NOT NULL DEFAULT '', notices INTEGER NOT NULL DEFAULT 15);
+    CREATE TABLE IF NOT EXISTS notices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE,
+      post INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, kind TEXT NOT NULL, actor TEXT NOT NULL,
+      read INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS notices_user ON notices(user, id);
+    CREATE UNIQUE INDEX IF NOT EXISTS one_reaction_notice ON notices(user, post, actor) WHERE kind = 'reacted';
+    CREATE TABLE IF NOT EXISTS board_shelf (
+      board INTEGER PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
+      creator TEXT REFERENCES users(name) ON DELETE SET NULL, trashed INTEGER,
+      archived_drive INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0,
+      revision INTEGER NOT NULL DEFAULT 0, export_hash TEXT, export_revision INTEGER, archive_consent INTEGER);
+    CREATE VIEW IF NOT EXISTS live_boards AS
+      SELECT b.* FROM boards b LEFT JOIN board_shelf s ON s.board = b.id WHERE s.trashed IS NULL;
+    CREATE TABLE IF NOT EXISTS folders (
+      id INTEGER PRIMARY KEY, user TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE,
+      name TEXT NOT NULL, UNIQUE(user, name));
+    CREATE TABLE IF NOT EXISTS board_visits (
+      user TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE,
+      board INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+      seen INTEGER NOT NULL DEFAULT 0, favorite INTEGER NOT NULL DEFAULT 0,
+      folder INTEGER REFERENCES folders(id) ON DELETE SET NULL, PRIMARY KEY (user, board));
   `)
   const cache = new Map()
   const sql = text => cache.get(text) ?? cache.set(text, db.prepare(text)).get(text)
@@ -65,6 +95,7 @@ export function openStore(dir) {
     close: () => db.close(),
     get: (text, ...args) => sql(text).get(...args),
     all: (text, ...args) => sql(text).all(...args),
+    iterate: (text, ...args) => sql(text).iterate(...args),
     run: (text, ...args) => sql(text).run(...args),
     transaction(work) {
       db.exec('BEGIN IMMEDIATE')

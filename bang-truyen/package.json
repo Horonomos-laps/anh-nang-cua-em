@@ -4,9 +4,10 @@
   "type": "module",
   "engines": { "node": ">=22.13" },
   "scripts": {
-    "demo": "node --env-file-if-exists=.env demo.mjs",
+    "demo": "node demo.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "teacher": "node teacher.mjs",
+    "snapshot": "node snapshot.mjs",
     "test": "node --test"
   }
 }
