@@ -15,7 +15,13 @@ export const userName = name => name.normalize('NFC').trim().toLowerCase()
 export function openStore(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(join(dir, 'bang.sqlite'))
+  const version = db.prepare('PRAGMA user_version').get().user_version
+  if (version !== 1 && db.prepare('SELECT count(*) AS n FROM sqlite_master').get().n) {
+    db.close()
+    throw Error(`Dữ liệu trong ${dir} do bản thử cũ tạo ra, bản này không đọc được. Đổi tên thư mục đó rồi chạy lại.`)
+  }
   db.exec(`
+    PRAGMA user_version = 1;
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 3000;
@@ -23,10 +29,15 @@ export function openStore(dir) {
       name TEXT PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('gv', 'hs')), salt TEXT NOT NULL, hash TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS classes (
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS members (
+      class INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      user TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE, PRIMARY KEY (class, user));
     CREATE TABLE IF NOT EXISTS boards (
-      id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL,
+      id INTEGER PRIMARY KEY, class INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL,
       color TEXT NOT NULL, columns TEXT NOT NULL, review INTEGER NOT NULL, open INTEGER NOT NULL,
-      comments INTEGER NOT NULL, created INTEGER NOT NULL);
+      comments INTEGER NOT NULL, public INTEGER NOT NULL, created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS posts (
       id INTEGER PRIMARY KEY, board INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
       title TEXT NOT NULL, body TEXT NOT NULL, pen TEXT NOT NULL, lang TEXT NOT NULL, link TEXT NOT NULL,

@@ -1,6 +1,6 @@
 # Bảng truyện
 
-Bảng dán bài kiểu Padlet cho lớp học. Thầy cô tạo bảng rồi gửi link hoặc mã QR, học sinh đăng nhập và đăng truyện bằng ngôn ngữ của mình. Không có thư viện phải cài, chỉ cần Node.js 22.13 trở lên.
+Bảng dán bài kiểu Padlet cho lớp học. Thầy cô tạo lớp, tạo bảng trong lớp rồi gửi link hoặc mã QR, học sinh đăng nhập và đăng truyện bằng ngôn ngữ của mình. Không có thư viện phải cài, chỉ cần Node.js 22.13 trở lên.
 
 ## Xem thử
 
@@ -23,11 +23,11 @@ Mở <http://localhost:3000> và đăng nhập.
 
 | | Giáo viên | Học sinh |
 |---|---|---|
-| Tạo bằng | lệnh `npm run teacher -- <tên>` trên máy chủ | giáo viên, ở nút **Học sinh** |
+| Tạo bằng | lệnh `npm run teacher -- <tên>` trên máy chủ | giáo viên, ở nút **Học sinh** trong trang lớp |
 | Quên mật khẩu | chạy lại lệnh trên | giáo viên đặt lại |
-| Làm được | tạo bảng, sửa và xóa mọi bài, quản lý học sinh | xem các bảng, đăng bài, bình luận, thả tim, sửa và xóa bài của mình |
+| Làm được | tạo lớp và bảng, sửa và xóa mọi bài, quản lý học sinh | xem bảng của lớp mình, đăng bài, bình luận, thả tim, sửa và xóa bài của mình |
 
-Không có tài khoản quản trị: mọi giáo viên có quyền như nhau trên mọi bảng và mọi học sinh. Người chưa đăng nhập mà có link thì chỉ xem được. Mọi người thấy bút danh, riêng giáo viên thấy thêm tên tài khoản.
+Không có tài khoản quản trị: mọi giáo viên có quyền như nhau trên mọi lớp và mọi học sinh. Người ngoài lớp không xem được bảng, trừ khi giáo viên bật cho xem bằng link. Mọi người thấy bút danh, riêng giáo viên thấy thêm tên tài khoản.
 
 ## Cài đặt
 
@@ -42,11 +42,13 @@ Với Cloudflare Tunnel chạy trên cùng máy, trỏ public hostname về `htt
 
 ## Cách hoạt động
 
-- Bài học sinh gửi hiện ngay cho mọi người có link. Trong **Cài đặt** của từng bảng có thể bật duyệt tay.
+- Mỗi lớp có trang riêng. Lưu trữ lớp cũ thì học sinh vẫn đọc được nhưng không đăng thêm được.
+- Chép một bảng sang lớp khác chỉ chép cách bày, không chép bài của học sinh.
+- Có tìm kiếm, trình chiếu, in và lưu PDF.
+- Bài học sinh gửi hiện ngay cho mọi người xem được bảng. Trong **Cài đặt** của từng bảng có thể bật duyệt tay.
 - Bình luận hiện ngay, kể cả ở bảng có duyệt tay. Tắt được cho từng bảng.
 - Trên máy dùng chung, nhớ đăng xuất.
 - Ảnh được thu nhỏ trên máy học sinh, và thông tin kèm ảnh như vị trí GPS bị bỏ.
-- Link bảng khó đoán nhưng không bí mật: ai có link đều xem được.
 
 ## Sao lưu
 

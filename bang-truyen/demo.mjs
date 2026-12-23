@@ -12,9 +12,12 @@ const accounts = [['giaovien', 'gv', easyPassword()], ['hocsinh', 'hs', easyPass
 for (const [name, role, password] of accounts) await setUser(store, name, role, password)
 
 const now = Date.now()
+const [a1, a2] = ['Lớp 10A1', 'Lớp 10A2'].map(name => store.run('INSERT INTO classes (name, created) VALUES (?, ?)', name, now).lastInsertRowid)
+store.run('INSERT INTO members VALUES (?, ?)', a1, 'hocsinh')
 const slug = newToken(9)
-const { lastInsertRowid: board } = store.run('INSERT INTO boards (slug, title, about, color, columns, review, open, comments, created) VALUES (?, ?, ?, ?, ?, 0, 1, 1, ?)',
-  slug, 'Nhà là nơi nào?', 'Kể một chuyện về nơi em gọi là nhà, bằng thứ tiếng em thích nhất.\n여러분에게 집은 어디인가요?', 'kem', '[]', now)
+const addBoard = 'INSERT INTO boards (class, public, slug, title, about, color, columns, review, open, comments, created) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 1, ?)'
+store.run(addBoard, a2, 0, newToken(9), 'Món ăn nhà em', '', 'hong', '["Bữa sáng","Ngày Tết","Món em tự nấu"]', now)
+const { lastInsertRowid: board } = store.run(addBoard, a1, 1, slug, 'Nhà là nơi nào?', 'Kể một chuyện về nơi em gọi là nhà, bằng thứ tiếng em thích nhất.\n여러분에게 집은 어디인가요?', 'kem', '[]', now)
 const samples = [
   ['Con mèo trên mái', 'Mỗi tối, con mèo mướp nhà bên lại trèo lên mái ngói và đợi trăng. Nó tin rằng trăng là một chiếc bát sữa.\n\nMột hôm trời mưa, trăng không đến. Sáng ra, có ai đặt một bát sữa thật bên cửa.', 'Mây Nhỏ', 'vi', 0, 1],
   ['우리 집 냄새', '우리 집은 된장국 냄새로 아침을 깨운다. 할머니는 그 냄새가 배 타고 멀리까지 간다고 하셨다.', '민들레', 'ko', 1, 1],

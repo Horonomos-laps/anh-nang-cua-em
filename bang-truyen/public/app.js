@@ -3,6 +3,7 @@ import { LANG_NAMES, WORDS } from './words.js'
 
 const COLORS = ['kem', 'suong', 'hong', 'la', 'tim', 'dem']
 const app = document.getElementById('app')
+const classId = /^\/lop\/(\d+)$/.exec(location.pathname)?.[1]
 const slug = /^\/b\/([\w-]+)$/.exec(location.pathname)?.[1]
 // Bộ nhớ trình duyệt có thể bị chặn. Khi đó chỉ không nhớ lựa chọn.
 const store = {
@@ -32,6 +33,7 @@ function icon(d) {
   return svg
 }
 const HEART = 'M12 20.5S3.5 15.5 3.5 9.3A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.5 2.4C20.5 15.5 12 20.5 12 20.5z'
+const DOTS = 'M5 12h.01M12 12h.01M19 12h.01'
 const GLOBE = 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM3 12h18M12 3c3 2.6 4 5.7 4 9s-1 6.4-4 9c-3-2.6-4-5.7-4-9s1-6.4 4-9z'
 // Nút bấm mở danh sách chọn. id giúp danh sách vẫn mở khi bảng tự vẽ lại.
 function menu(id, label, button, items, current, choose) {
@@ -118,25 +120,26 @@ const check = (name, label, checked, help) => el('label', { className: 'check' }
 const languagePicker = again => menu('ngon-ngu', LANG_NAMES[ui], icon(GLOBE), Object.keys(WORDS).map(code => [code, LANG_NAMES[code]]), ui,
   code => { ui = code; store.set('ui', ui); again() })
 
-function boardForm(board, done) {
-  const b = board ?? { title: '', about: '', color: 'kem', columns: [], review: false, open: true, comments: true }
+function boardForm(board, done, inClass) {
+  const b = board ?? { title: '', about: '', color: 'kem', columns: [], review: false, open: true, comments: true, public: false }
   openForm(board ? t('settings') : t('newBoard'), [
     field(t('boardTitle'), el('input', { className: 'field', name: 'title', maxLength: 100, value: b.title })),
     field(t('about'), el('textarea', { className: 'field', name: 'about', maxLength: 400, value: b.about })),
     swatches(t('color'), 'color', COLORS.map(c => [c, c]), b.color),
     field(t('columns'), el('textarea', { className: 'field', name: 'columns', value: b.columns.join('\n') }), t('columnsHelp')),
     check('review', t('review'), b.review, t('reviewHelp')),
+    check('public', t('public'), b.public, t('publicHelp')),
     check('comments', t('comments'), b.comments, t('commentsHelp')),
     board && check('open', t('open'), b.open)
   ], board ? t('save') : t('create'), async data => {
     const value = {
       title: data.get('title'), about: data.get('about'), color: data.get('color'), columns: data.get('columns').split('\n'),
-      review: data.has('review'), comments: data.has('comments'), open: !board || data.has('open')
+      review: data.has('review'), comments: data.has('comments'), public: data.has('public'), open: !board || data.has('open')
     }
-    done(await call(board ? 'PUT' : 'POST', '/boards' + (board ? '/' + board.slug : ''), value))
+    done(await call(board ? 'PUT' : 'POST', board ? '/boards/' + board.slug : `/classes/${inClass}/boards`, value))
   }, board && (dialog => el('button', {
     type: 'button', className: 'btn bad',
-    onclick: () => ask(t('removeBoardAsk'), t('removeBoard'), async () => { await call('DELETE', '/boards/' + board.slug); dialog().close(); location.href = '/' })
+    onclick: () => ask(t('removeBoardAsk'), t('removeBoard'), async () => { await call('DELETE', '/boards/' + board.slug); dialog().close(); location.href = '/lop/' + state.class.id })
   }, t('removeBoard'))))
 }
 
@@ -155,69 +158,105 @@ const passwordForm = () => openForm(t('changePassword'), [
 })
 
 /* Tài khoản học sinh, chỉ giáo viên mở được */
-function handout({ created, taken }) {
+function handout({ created, joined, taken }) {
   const list = created.map(s => `${s.name}\t${s.password}`).join('\n')
   const area = el('textarea', { className: 'field tall', readOnly: true, value: list, 'aria-label': t('handout') })
-  const dialog = openDialog('edit', el('h2', {}, t('handout')), taken.length > 0 && el('p', {}, t('taken', taken.join(', '))),
+  const dialog = openDialog('edit', el('h2', {}, t('handout')), joined.length > 0 && el('p', {}, t('joined', joined.join(', '))),
+    taken.length > 0 && el('p', {}, t('taken', taken.join(', '))),
     created.length > 0 && [el('p', {}, t('handoutHelp')), area], el('div', { className: 'row' },
       created.length > 0 && el('button', { className: 'btn main', onclick: async () => { try { await navigator.clipboard.writeText(list); toast(t('copiedList')) } catch { area.select() } } }, t('copyList')),
       el('button', { className: 'btn', onclick: () => dialog.close() }, t('close'))))
   // Mật khẩu chỉ hiện một lần, nên Esc không đóng hộp thoại này.
   dialog.oncancel = e => e.preventDefault()
 }
-const students = attempt(async () => {
+// Có lớp thì quản lý học sinh của lớp đó, không có thì xem mọi tài khoản.
+const students = cls => attempt(async () => {
   const list = el('ul', { className: 'people' })
   async function load() {
-    const { students } = await call('GET', '/students')
-    list.replaceChildren(...students.length ? students.map(s => el('li', {}, el('span', {}, el('b', {}, s.name), ' · ', t('count', s.posts)), el('div', { className: 'do' },
+    const all = (await call('GET', '/students')).students, shown = cls ? all.filter(s => s.classes.some(c => c.id === cls.id)) : all
+    list.replaceChildren(...shown.length ? shown.map(s => el('li', {}, el('span', {}, el('b', {}, s.name), ' · ', t('count', s.posts), !cls && ' · ' + (s.classes.map(c => c.name).join(', ') || t('noClassYet'))), el('div', { className: 'do' },
       el('button', { onclick: () => ask(t('resetAsk', s.name), t('reset'), async () => handout(await call('POST', `/students/${encodeURIComponent(s.name)}/password`))) }, t('reset')),
-      el('button', { onclick: () => ask(t('removeStudentAsk', s.name), t('removeStudent'), async () => { await call('DELETE', '/students/' + encodeURIComponent(s.name)); await load() }) }, t('removeStudent')))))
+      cls ? el('button', { onclick: () => ask(t('outClassAsk', s.name), t('outClass'), async () => { await call('DELETE', `/classes/${cls.id}/students/${encodeURIComponent(s.name)}`); await load() }) }, t('outClass'))
+        : el('button', { onclick: () => ask(t('removeStudentAsk', s.name), t('removeStudent'), async () => { await call('DELETE', '/students/' + encodeURIComponent(s.name)); await load() }) }, t('removeStudent')))))
       : [el('li', {}, t('noStudents'))])
   }
   await load()
-  const dialog = openDialog('edit', el('h2', {}, t('students')), el('div', { className: 'row' },
-    el('button', { className: 'btn main', onclick: () => openForm(t('addStudents'), [field(t('name'), el('textarea', { className: 'field tall', name: 'names', autocapitalize: 'none', spellcheck: false }), t('addHelp'))],
+  const dialog = openDialog('edit', el('h2', {}, cls ? `${t('students')} · ${cls.name}` : t('allStudents')), el('div', { className: 'row' },
+    cls && el('button', { className: 'btn main', onclick: () => openForm(t('addStudents'), [field(t('name'), el('textarea', { className: 'field tall', name: 'names', autocapitalize: 'none', spellcheck: false }), t('addHelp'))],
       t('makeAccounts'), async form => {
-        const result = await call('POST', '/students', { names: form.get('names').split('\n') })
+        const result = await call('POST', `/classes/${cls.id}/students`, { names: form.get('names').split('\n') })
         await load()
         handout(result)
       }) }, t('addStudents')),
     el('button', { className: 'btn', onclick: () => dialog.close() }, t('close'))), list)
 })
 
-/* Trang đầu */
+function classForm(cls, done) {
+  openForm(t(cls ? 'editClass' : 'newClass'), [
+    field(t('className'), el('input', { className: 'field', name: 'name', maxLength: 80, value: cls?.name ?? '' })),
+    cls && check('archived', t('archive'), cls.archived, t('archiveHelp'))
+  ], t(cls ? 'save' : 'newClass'), async form =>
+    done(await call(cls ? 'PUT' : 'POST', '/classes' + (cls ? '/' + cls.id : ''), { name: form.get('name'), archived: form.has('archived') })),
+  cls && (() => el('button', {
+    type: 'button', className: 'btn bad',
+    onclick: () => ask(t('removeClassAsk'), t('removeClass'), async () => { await call('DELETE', '/classes/' + cls.id); location.href = '/' })
+  }, t('removeClass'))))
+}
+
+/* Đăng nhập, trang chủ, trang lớp */
+function loginPage(again) {
+  document.title = t('app')
+  const error = el('p', { className: 'error', hidden: true, role: 'alert' })
+  app.replaceChildren(el('main', { className: 'home' }, languagePicker(() => loginPage(again)), el('form', {
+    className: 'enter',
+    onsubmit: async e => {
+      e.preventDefault()
+      try {
+        await logIn(new FormData(e.target))
+        again()
+      } catch (err) { error.textContent = t(err.message); error.hidden = false }
+    }
+  }, el('h1', {}, t('login')), error, loginFields(), el('button', { className: 'btn main' }, t('go')), el('p', {}, t('student')))))
+}
+// Lỗi khi mở trang: chưa đăng nhập thì mời đăng nhập, còn lại thì báo và cho đường về.
+function failed(err, again) {
+  document.documentElement.lang = ui
+  if (err.status === 401) return loginPage(again)
+  app.replaceChildren(el('main', { className: 'home' }, el('p', { className: 'note' }, t(err.message)), el('a', { className: 'btn', href: '/' }, t('home'))))
+}
+const signOut = attempt(async () => { await call('POST', '/logout'); location.href = '/' })
+const tiles = items => el('ul', { className: 'boards' }, items)
+const waitingTag = n => n > 0 && el('span', { className: 'tag' }, t('waiting', n))
+
 async function home() {
+  let data
+  try { data = await call('GET', '/home') } catch (err) { return failed(err, home) }
   document.documentElement.lang = ui
   document.title = t('app')
-  let data
-  try {
-    data = await call('GET', '/boards')
-  } catch (err) {
-    if (err.status !== 401) { app.replaceChildren(el('div', { className: 'home' }, el('p', { className: 'note' }, t(err.message)))); return }
-    const error = el('p', { className: 'error', hidden: true, role: 'alert' })
-    app.replaceChildren(el('main', { className: 'home' }, languagePicker(home), el('form', {
-      className: 'enter',
-      onsubmit: async e => {
-        e.preventDefault()
-        try {
-          await logIn(new FormData(e.target))
-          home()
-        } catch (err) { error.textContent = t(err.message); error.hidden = false }
-      }
-    }, el('h1', {}, t('login')), error,
-    loginFields(),
-    el('button', { className: 'btn main' }, t('go')), el('p', {}, t('student')))))
-    return
-  }
   const teacher = data.user.role === 'gv'
   app.replaceChildren(el('main', { className: 'home' },
-    el('header', { className: 'top' }, el('div', {}, el('h1', {}, t('boards')), el('p', {}, t('account', data.user.name))), el('div', { className: 'row' },
-      teacher && el('button', { className: 'btn main', onclick: () => boardForm(null, b => { location.href = '/b/' + b.slug }) }, t('newBoard')),
-      teacher && el('button', { className: 'btn', onclick: students }, t('students')), languagePicker(home),
-      el('button', { className: 'btn quiet', onclick: passwordForm }, t('changePassword')),
-      el('button', { className: 'btn quiet', onclick: attempt(async () => { await call('POST', '/logout'); home() }) }, t('logout')))),
-    data.boards.length ? el('ul', { className: 'boards' }, data.boards.map(b => el('li', {}, el('a', { href: '/b/' + b.slug, className: b.color },
-      el('strong', {}, b.title), el('span', {}, t('count', b.posts), b.waiting ? el('br') : null, b.waiting ? el('span', { className: 'tag' }, t('waiting', b.waiting)) : null)))))
+    el('header', { className: 'top' }, el('div', {}, el('h1', {}, t('home')), el('p', {}, t('account', data.user.name))), el('div', { className: 'row' },
+      teacher && el('button', { className: 'btn main', onclick: () => classForm(null, c => { location.href = '/lop/' + c.id }) }, t('newClass')),
+      teacher && el('button', { className: 'btn', onclick: students() }, t('allStudents')), languagePicker(home),
+      el('button', { className: 'btn quiet', onclick: passwordForm }, t('changePassword')), el('button', { className: 'btn quiet', onclick: signOut }, t('logout')))),
+    data.classes.length ? tiles(data.classes.map(c => el('li', {}, el('a', { href: '/lop/' + c.id, className: c.archived ? 'old' : 'class' }, el('strong', {}, c.name),
+      el('span', {}, c.archived && el('span', { className: 'tag' }, t('archived')), waitingTag(c.waiting), el('span', { className: 'line' }, [t('boardCount', c.boards), teacher && t('studentCount', c.students)].filter(Boolean).join(' · ')))))))
+      : el('p', { className: 'note' }, t(teacher ? 'noClasses' : 'noClasses2'))))
+}
+
+async function classPage() {
+  let data
+  try { data = await call('GET', '/classes/' + classId) } catch (err) { return failed(err, classPage) }
+  const teacher = data.user.role === 'gv', cls = data.class
+  document.documentElement.lang = ui
+  document.title = cls.name
+  app.replaceChildren(el('main', { className: 'home' },
+    el('header', { className: 'top' }, el('div', {}, el('a', { href: '/' }, t('home')), el('h1', {}, cls.name), cls.archived && el('span', { className: 'tag' }, t('archived'))), el('div', { className: 'row' },
+      teacher && !cls.archived && el('button', { className: 'btn main', onclick: () => boardForm(null, b => { location.href = '/b/' + b.slug }, cls.id) }, t('newBoard')),
+      teacher && el('button', { className: 'btn', onclick: students(cls) }, t('students')),
+      teacher && el('button', { className: 'btn', onclick: () => classForm(cls, classPage) }, t('editClass')), languagePicker(classPage),
+      el('button', { className: 'btn quiet', onclick: signOut }, t('logout')))),
+    data.boards.length ? tiles(data.boards.map(b => el('li', {}, el('a', { href: '/b/' + b.slug, className: b.color }, el('strong', {}, b.title), el('span', {}, waitingTag(b.waiting), el('span', { className: 'line' }, t('count', b.posts)))))))
       : el('p', { className: 'note' }, t(teacher ? 'noBoards' : 'noBoards2'))))
 }
 
@@ -244,6 +283,7 @@ function withUser(work) {
   openForm(t('login'), [loginFields(), el('small', {}, t('student'))], t('go'), async form => {
     await logIn(form)
     await refresh()
+    if (!state.member) throw Error('e_notMember')
     setTimeout(work)
   })
 }
@@ -322,7 +362,7 @@ function commentBox(p) {
     }, field(t('comment'), el('textarea', { className: 'field', name: 'body', dir: 'auto', maxLength: 500 })),
     field(t('pen'), el('input', { className: 'field', name: 'pen', dir: 'auto', maxLength: 40, autocomplete: 'off', value: store.get('pen:' + state.user.name) ?? '' }), t('penHelp')),
     el('div', {}, el('button', { className: 'btn main' }, t('send'))))
-  const canSay = state.teacher || (state.board.open && state.board.comments)
+  const canSay = state.teacher || (state.board.open && state.board.comments && (state.member || !state.user))
   return { load, node: el('section', { className: 'comments' }, el('h3', {}, t('comments')), list, canSay && form) }
 }
 function readPost(p) {
@@ -372,14 +412,67 @@ function shareBoard() {
     el('button', { className: 'btn', onclick: () => dialog.close() }, t('close'))))
 }
 
+// Trình chiếu từng bài, dùng phím mũi tên hoặc hai nút.
+function slideshow(posts) {
+  if (!posts.length) return toast(t('nothing'))
+  let at = 0
+  const stage = el('div', { className: 'stage' }), count = el('span')
+  const go = step => {
+    at = Math.max(0, Math.min(posts.length - 1, at + step))
+    const p = posts[at]
+    stage.replaceChildren(...[p.image && el('img', { src: p.image.src, alt: '' }), el('div', {}, p.title && el('h2', { lang: p.lang, dir: 'auto' }, p.title),
+      p.body && el('p', { className: 'text', lang: p.lang, dir: 'auto' }, p.body), el('p', {}, `${p.pen} · ${LANG_NAMES[p.lang]}`))].filter(Boolean))
+    stage.scrollTop = 0
+    dialog.className = 'slides p' + p.paper
+    count.textContent = `${at + 1} / ${posts.length}`
+    back.disabled = at === 0
+    next.disabled = at === posts.length - 1
+  }
+  const back = el('button', { className: 'btn', onclick: () => go(-1) }, t('prev')), next = el('button', { className: 'btn', onclick: () => go(1) }, t('next'))
+  const dialog = openDialog('slides', stage, el('div', { className: 'row' }, back, count, next, el('button', { className: 'btn', onclick: () => dialog.close() }, t('close'))))
+  dialog.onkeydown = e => { if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1) }
+  go(0)
+}
+async function printBoard() {
+  // Ảnh tải chậm phải xong trước khi in.
+  const images = [...document.querySelectorAll('.card img')]
+  for (const img of images) img.loading = 'eager'
+  await Promise.all(images.map(img => img.decode().catch(() => {})))
+  print()
+}
+const copyBoard = attempt(async () => {
+  const classes = (await call('GET', '/home')).classes.filter(c => !c.archived)
+  openForm(t('copyBoard'), [field(t('className'), el('select', { className: 'field', name: 'class' }, classes.map(c => el('option', { value: c.id }, c.name))), t('copyBoardHelp'))],
+    t('makeCopy'), async form => { location.href = '/b/' + (await call('POST', `/boards/${slug}/copy`, { class: +form.get('class') })).slug })
+})
+
+// Tìm bằng cách ẩn thẻ, không vẽ lại, để không làm hỏng bộ gõ tiếng Việt và tiếng Hàn.
+let query = '', composing = false, waitingDraw = false
+const plain = s => s.normalize('NFC').toLowerCase()
+function applySearch() {
+  const words = plain(query).split(/\s+/).filter(Boolean)
+  let left = 0
+  for (const p of state.posts) {
+    const node = document.querySelector(`.card[data-id="${p.id}"]`)
+    if (!node) continue
+    const all = plain([p.title, p.body, p.pen].join(' '))
+    node.hidden = !words.every(w => all.includes(w))
+    if (!node.hidden) left++
+  }
+  const none = document.getElementById('khong-thay')
+  none.hidden = !words.length || left > 0
+}
+
 let lanes = 0
 const laneCount = () => Math.max(1, Math.min(6, Math.floor((innerWidth - 32) / 290)))
 function drawBoard() {
-  const { board, user, teacher, posts } = state
+  waitingDraw = false
+  const { board, user, teacher, member, posts } = state
   document.documentElement.lang = ui
   document.title = board.title
   // Vẽ lại vẫn giữ nút đang chọn, để người dùng bàn phím không bị mất chỗ.
   const focused = document.activeElement?.closest?.('.card'), order = focused && [...focused.querySelectorAll('button')].indexOf(document.activeElement)
+  const typing = document.activeElement?.id === 'tim' && document.activeElement.selectionStart
   const scrolled = document.querySelector('.wall.cols')?.scrollLeft
   const waiting = posts.filter(p => !p.approved).length
   const codes = Object.keys(LANG_NAMES).filter(code => posts.some(p => p.lang === code))
@@ -390,20 +483,27 @@ function drawBoard() {
   const wall = el('div', { className: 'wall' + (columns ? ' cols' : '') },
     Array.from({ length: columns || lanes }, (_, i) => el('section', { className: 'lane' }, columns ? el('h2', {}, board.columns[i]) : null)))
   wall.style.setProperty('--n', lanes)
-  const canPost = board.open || teacher, pick = key => { filter = key; drawBoard() }
+  const canPost = teacher || (board.open && (member || !user)), pick = key => { filter = key; drawBoard() }
   const opened = document.querySelector('.menu[open]')?.id
   app.replaceChildren(el('main', { className: 'board ' + board.color },
     el('header', { className: 'top' }, el('div', {}, el('h1', {}, board.title), board.about && el('p', {}, board.about)), el('div', { className: 'row' },
-      user && el('a', { className: 'btn quiet', href: '/' }, t('back')),
+      state.class && el('a', { className: 'btn quiet', href: '/lop/' + state.class.id }, state.class.name),
       el('button', { className: 'btn', onclick: shareBoard }, t('share')),
       teacher && el('button', { className: 'btn', onclick: () => boardForm(board, refresh) }, t('settings')), languagePicker(drawBoard),
-      user ? el('button', { className: 'btn quiet', title: user.name, onclick: attempt(async () => { await call('POST', '/logout'); await refresh() }) }, t('logout'))
+      menu('them', t('more2'), icon(DOTS), [['show', t('show')], ['print', t('print')], ...teacher ? [['copy', t('copyBoard')]] : []], null,
+        key => ({ show: () => slideshow(shown.filter(p => p.approved)), print: printBoard, copy: copyBoard })[key]()),
+      user ? el('button', { className: 'btn quiet', title: user.name, onclick: attempt(async () => { await call('POST', '/logout'); location.reload() }) }, t('logout'))
         : el('button', { className: 'btn quiet', onclick: () => withUser(() => {}) }, t('login')))),
     el('div', { className: 'filter' },
+      posts.length > 0 && el('input', {
+        id: 'tim', type: 'search', className: 'field', placeholder: t('search'), 'aria-label': t('search'), value: query, oninput: e => { query = e.target.value; applySearch() },
+        oncompositionstart: () => { composing = true }, oncompositionend: () => { composing = false; if (waitingDraw) drawBoard() }
+      }),
       codes.length > 1 && menu('loc', t('postLang'), `${t('postLang')}: ${LANG_NAMES[filter] ?? t('all')}`, [['all', t('all')], ...codes.map(c => [c, LANG_NAMES[c]])], filter, pick),
       teacher && waiting > 0 && el('button', { className: 'btn', 'aria-pressed': String(filter === 'waiting'), onclick: () => pick(filter === 'waiting' ? 'all' : 'waiting') }, `${t('onlyWaiting')} (${waiting})`)),
     !board.open && el('p', { className: 'note' }, t('closed')),
     !shown.length && el('p', { className: 'note' }, t(posts.length ? 'nothing' : canPost ? 'empty' : 'emptyClosed')),
+    el('p', { className: 'note', id: 'khong-thay', hidden: true }, t('nothing')),
     wall, canPost && el('button', { className: 'add', onclick: () => withUser(() => postForm()) }, '+ ' + t('write'))))
   const sections = [...wall.children], heights = sections.map(() => 0)
   for (const p of shown) {
@@ -416,6 +516,8 @@ function drawBoard() {
     heights[to] += node.offsetHeight + 16
   }
   if (opened && document.getElementById(opened)) document.getElementById(opened).open = true
+  applySearch()
+  if (typing !== false && typing !== undefined && typing !== null) { const box = document.getElementById('tim'); box?.focus({ preventScroll: true }); box?.setSelectionRange(typing, typing) }
   if (scrolled) wall.scrollLeft = scrolled
   if (focused) document.querySelector(`.card[data-id="${focused.dataset.id}"]`)?.querySelectorAll('button')[order]?.focus({ preventScroll: true })
 }
@@ -425,19 +527,17 @@ async function refresh() {
   const data = await call('GET', '/boards/' + slug)
   if (turn !== latest) return
   state = data
-  drawBoard()
+  if (composing) waitingDraw = true
+  else drawBoard()
   reading?.load().catch(() => {})
 }
 async function startBoard() {
-  try { await refresh() } catch (err) {
-    app.replaceChildren(el('main', { className: 'home' }, el('p', { className: 'note' }, t(err.message))))
-    return
-  }
+  try { await refresh() } catch (err) { return failed(err, startBoard) }
   const live = new EventSource(`/api/boards/${slug}/live`)
   let lost = false, soon
   const update = () => {
     clearTimeout(soon)
-    soon = setTimeout(() => refresh().catch(err => { if (err.status === 404) { live.close(); location.reload() } }), 150)
+    soon = setTimeout(() => refresh().catch(err => { if (err.status) { live.close(); location.reload() } }), 150)
   }
   live.onmessage = update
   live.onopen = () => { if (lost) { lost = false; update() } }
@@ -446,4 +546,5 @@ async function startBoard() {
 }
 
 if (slug) startBoard()
+else if (classId) classPage()
 else home()
