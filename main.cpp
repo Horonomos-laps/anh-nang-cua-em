@@ -14,6 +14,8 @@
 #include <vector>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 using namespace std;
@@ -53,6 +55,17 @@ vector<Cue> timeline() {
     return cues;
 }
 
+bool supportsColor() {
+    if (getenv("NO_COLOR")) return false;
+#ifdef _WIN32
+    HANDLE out=GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD flags=0;
+    return GetConsoleMode(out,&flags) && SetConsoleMode(out,flags|ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+#else
+    return isatty(STDOUT_FILENO) && (!getenv("TERM") || string(getenv("TERM"))!="dumb");
+#endif
+}
+
 int main(int argc, char** argv) try {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -84,6 +97,9 @@ int main(int argc, char** argv) try {
     auto waitUntil=[&](double seconds){
         this_thread::sleep_until(zero+chrono::duration<double>(seconds/(demo?60.:1.)));
     };
+    const bool color=supportsColor();
+    const int palette[]={203,215,227,120,87,111,177};
+    size_t hue=0;
     for(const auto& cue:cues) {
         waitUntil(cue.start);
         istringstream row(cue.text);
@@ -94,6 +110,7 @@ int main(int argc, char** argv) try {
         for(size_t i=0;i<words.size();++i) {
             // Hiện từng ký tự UTF-8 nguyên vẹn trong khoảng của mỗi từ.
             const auto& word=words[i];
+            if(color && !cue.note) cout<<"\x1b[38;5;"<<palette[hue++%7]<<"m";
             auto lead=[](unsigned char b){return (b&0xc0)!=0x80;};
             auto n=count_if(word.begin(),word.end(),lead);
             size_t k=0;
@@ -104,6 +121,7 @@ int main(int argc, char** argv) try {
                 cout<<word.substr(pos,next-pos)<<flush;
                 pos=next;
             }
+            if(color && !cue.note) cout<<"\x1b[0m";
             cout<<' ';
         }
         cout<<(cue.note?"\n\n":"\n")<<flush;
