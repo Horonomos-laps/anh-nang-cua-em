@@ -235,7 +235,7 @@ async function home() {
   document.title = t('app')
   const teacher = data.user.role === 'gv'
   app.replaceChildren(el('main', { className: 'home' },
-    el('header', { className: 'top' }, el('div', {}, el('h1', {}, t('home')), el('p', {}, t('account', data.user.name))), el('div', { className: 'row' },
+    el('header', { className: 'top' }, el('div', {}, el('h1', {}, el('span', {}, t('home'))), el('p', {}, t('account', data.user.name))), el('div', { className: 'row' },
       teacher && el('button', { className: 'btn main', onclick: () => classForm(null, c => { location.href = '/lop/' + c.id }) }, t('newClass')),
       teacher && el('button', { className: 'btn', onclick: students() }, t('allStudents')), languagePicker(home),
       el('button', { className: 'btn quiet', onclick: passwordForm }, t('changePassword')), el('button', { className: 'btn quiet', onclick: signOut }, t('logout')))),
@@ -251,7 +251,7 @@ async function classPage() {
   document.documentElement.lang = ui
   document.title = cls.name
   app.replaceChildren(el('main', { className: 'home' },
-    el('header', { className: 'top' }, el('div', {}, el('a', { href: '/' }, t('home')), el('h1', {}, cls.name), cls.archived && el('span', { className: 'tag' }, t('archived'))), el('div', { className: 'row' },
+    el('header', { className: 'top' }, el('div', {}, el('a', { href: '/' }, t('home')), el('h1', {}, el('span', {}, cls.name)), cls.archived && el('span', { className: 'tag' }, t('archived'))), el('div', { className: 'row' },
       teacher && !cls.archived && el('button', { className: 'btn main', onclick: () => boardForm(null, b => { location.href = '/b/' + b.slug }, cls.id) }, t('newBoard')),
       teacher && el('button', { className: 'btn', onclick: students(cls) }, t('students')),
       teacher && el('button', { className: 'btn', onclick: () => classForm(cls, classPage) }, t('editClass')), languagePicker(classPage),
@@ -427,9 +427,13 @@ function slideshow(posts) {
     count.textContent = `${at + 1} / ${posts.length}`
     back.disabled = at === 0
     next.disabled = at === posts.length - 1
+    // Nút vừa bị khóa thì mất tiêu điểm, phím mũi tên sẽ không còn tác dụng.
+    if (!dialog.contains(document.activeElement) || document.activeElement.disabled) dialog.focus()
   }
   const back = el('button', { className: 'btn', onclick: () => go(-1) }, t('prev')), next = el('button', { className: 'btn', onclick: () => go(1) }, t('next'))
   const dialog = openDialog('slides', stage, el('div', { className: 'row' }, back, count, next, el('button', { className: 'btn', onclick: () => dialog.close() }, t('close'))))
+  dialog.tabIndex = -1
+  dialog.focus()
   dialog.onkeydown = e => { if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1) }
   go(0)
 }
@@ -486,7 +490,7 @@ function drawBoard() {
   const canPost = teacher || (board.open && (member || !user)), pick = key => { filter = key; drawBoard() }
   const opened = document.querySelector('.menu[open]')?.id
   app.replaceChildren(el('main', { className: 'board ' + board.color },
-    el('header', { className: 'top' }, el('div', {}, el('h1', {}, board.title), board.about && el('p', {}, board.about)), el('div', { className: 'row' },
+    el('header', { className: 'top' }, el('div', {}, el('h1', {}, el('span', {}, board.title)), board.about && el('p', {}, board.about)), el('div', { className: 'row' },
       state.class && el('a', { className: 'btn quiet', href: '/lop/' + state.class.id }, state.class.name),
       el('button', { className: 'btn', onclick: shareBoard }, t('share')),
       teacher && el('button', { className: 'btn', onclick: () => boardForm(board, refresh) }, t('settings')), languagePicker(drawBoard),
@@ -542,6 +546,8 @@ async function startBoard() {
   live.onmessage = update
   live.onopen = () => { if (lost) { lost = false; update() } }
   live.onerror = () => { if (!lost) { lost = true; toast(t('offline')) } }
+  // Phông tải xong thì chiều cao thẻ đổi, nên xếp lại cột.
+  document.fonts.addEventListener('loadingdone', () => { if (composing) waitingDraw = true; else drawBoard() })
   addEventListener('resize', () => { if (laneCount() !== lanes) drawBoard() })
 }
 
