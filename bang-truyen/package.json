@@ -1,0 +1,12 @@
+{
+  "name": "bang-truyen",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "demo": "node --env-file-if-exists=.env demo.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "teacher": "node teacher.mjs",
+    "test": "node --test"
+  }
+}
