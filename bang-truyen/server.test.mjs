@@ -10,8 +10,15 @@ import { setUser } from './store.mjs'
 const dir = mkdtempSync(join(tmpdir(), 'bang-'))
 const password = 'mat khau thu 1'
 let app, base
+const asked = []
+const fakeTranslate = async (texts, from, to) => {
+  asked.push([from, to])
+  await new Promise(done => setTimeout(done, 20))
+  if (texts.includes('hỏng')) throw Error('giả vờ hỏng')
+  return texts.map(text => `[${to}] ${text}`)
+}
 before(async () => {
-  app = createApp({ dataDir: dir, postsPer10Min: 100 })
+  app = createApp({ dataDir: dir, postsPer10Min: 100, translate: fakeTranslate, translateMonthly: 200 })
   await setUser(app.store, 'Hoa', 'gv', password)
   for (const name of ['an', 'binh']) await setUser(app.store, name, 'hs', password)
   await new Promise(done => app.server.listen(0, '127.0.0.1', done))
@@ -204,6 +211,27 @@ test('lưu trữ, chép bảng và xóa lớp', async () => {
   assert.equal((await gv.call('GET', '/api/boards/' + slug)).status, 404)
   assert.equal((await gv.call('GET', '/api/boards/' + copy)).status, 200)
   await signIn('an')
+})
+
+test('dịch: đúng quyền, dịch một lần, sửa bài thì dịch lại, có trần theo tháng', async () => {
+  const gv = await teacher(), slug = await makeBoard(gv, { public: false, review: false }), a = await signIn('an'), b = await signIn('binh')
+  await a.call('POST', `/api/boards/${slug}/posts`, story)
+  const { id } = (await posts(a, slug))[0], url = `/api/posts/${id}/translation/`
+  assert.equal((await client().call('POST', url + 'ko')).status, 404)
+  assert.equal((await b.call('POST', url + 'vi')).status, 400)
+  assert.equal((await b.call('POST', url + 'xx')).status, 400)
+  const both = await Promise.all([a.call('POST', url + 'ko'), b.call('POST', url + 'ko')])
+  for (const r of both) assert.deepEqual(r.body, { title: '[ko] ' + story.title, body: '[ko] ' + story.body })
+  await b.call('POST', url + 'ko')
+  assert.equal(asked.length, 1)
+  await a.call('PUT', '/api/posts/' + id, { ...story, title: 'Khác' })
+  assert.equal((await b.call('POST', url + 'ko')).body.title, '[ko] Khác')
+  const used = () => app.store.get('SELECT chars FROM translated').chars, before = used()
+  await a.call('PUT', '/api/posts/' + id, { ...story, title: 'hỏng' })
+  assert.equal((await b.call('POST', url + 'ko')).body.error, 'e_tr')
+  assert.equal(used(), before)
+  await a.call('PUT', '/api/posts/' + id, { ...story, body: 'x'.repeat(200) })
+  assert.equal((await b.call('POST', url + 'ko')).body.error, 'e_trFull')
 })
 
 test('bình luận: ai thấy, ai viết, ai xóa', async () => {

@@ -5,6 +5,8 @@ export const LANG_NAMES = {
 }
 export const WORDS = {
   vi: {
+    translate: 'Dịch', noTranslate: 'Không dịch', translated: 'Dịch máy từ {n}', original: 'Xem bản gốc', showTranslated: 'Xem bản dịch',
+    e_tr: 'Chưa dịch được. Thử lại sau.', e_trFull: 'Đã hết lượt dịch của tháng này.', e_trNone: 'Trình duyệt này không tự dịch được. Dùng Chrome trên máy tính.', e_trLang: 'Trình duyệt chưa dịch được từ {n}.',
     font: 'Kiểu chữ', fontHand: 'Chữ viết tay', fontPlain: 'Chữ thường',
     home: 'Các lớp', newClass: 'Tạo lớp', className: 'Tên lớp',
     noClasses: 'Chưa có lớp nào. Tạo lớp đầu tiên để bắt đầu.', noClasses2: 'Em chưa ở lớp nào. Nhờ thầy cô thêm em vào lớp.', boardCount: '{n} bảng',
@@ -44,6 +46,8 @@ export const WORDS = {
     e_full: 'Bảng đã đầy.', e_server: 'Máy chủ gặp lỗi. Thử lại sau.', e_net: 'Không kết nối được máy chủ.'
   },
   ko: {
+    translate: '번역', noTranslate: '번역 안 함', translated: '{n}에서 기계 번역', original: '원문 보기', showTranslated: '번역 보기',
+    e_tr: '번역하지 못했습니다. 잠시 뒤 다시 해 주세요.', e_trFull: '이번 달 번역 한도를 다 썼습니다.', e_trNone: '이 브라우저는 자동 번역을 지원하지 않습니다. 컴퓨터의 Chrome을 써 주세요.', e_trLang: '이 브라우저는 다음 언어를 번역하지 못합니다: {n}',
     font: '글꼴', fontHand: '손글씨', fontPlain: '기본 글꼴',
     home: '학급 목록', newClass: '학급 만들기', className: '학급 이름',
     noClasses: '아직 학급이 없습니다. 첫 학급을 만들어 보세요.', noClasses2: '아직 속한 학급이 없습니다. 선생님께 추가해 달라고 하세요.', boardCount: '게시판 {n}개',
@@ -83,6 +87,8 @@ export const WORDS = {
     e_full: '게시판이 가득 찼습니다.', e_server: '서버에 문제가 생겼습니다. 잠시 뒤 다시 해 주세요.', e_net: '서버에 연결할 수 없습니다.'
   },
   en: {
+    translate: 'Translate', noTranslate: 'Do not translate', translated: 'Machine translated from {n}', original: 'Show original', showTranslated: 'Show translation',
+    e_tr: 'Could not translate. Try again later.', e_trFull: 'This month\'s translation limit is used up.', e_trNone: 'This browser cannot translate. Use Chrome on a computer.', e_trLang: 'This browser cannot translate from {n}.',
     font: 'Font', fontHand: 'Handwriting', fontPlain: 'Plain',
     home: 'Classes', newClass: 'New class', className: 'Class name',
     noClasses: 'No classes yet. Create the first one to start.', noClasses2: 'You are not in a class yet. Ask your teacher to add you.', boardCount: '{n} boards',

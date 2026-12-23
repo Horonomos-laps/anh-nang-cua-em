@@ -50,6 +50,19 @@ Với Cloudflare Tunnel chạy trên cùng máy, trỏ public hostname về `htt
 - Trên máy dùng chung, nhớ đăng xuất.
 - Ảnh được thu nhỏ trên máy học sinh, và thông tin kèm ảnh như vị trí GPS bị bỏ.
 
+## Dịch tự động
+
+Nút **Dịch** trên bảng dịch mọi bài sang thứ tiếng người xem chọn, bản gốc luôn xem lại được. Có hai cách:
+
+- **Không cài gì:** trình duyệt tự dịch trên máy người xem, bài không gửi đi đâu. Chỉ chạy ở trình duyệt có sẵn tính năng này, như Chrome trên máy tính, và không đủ mọi thứ tiếng.
+- **Google Cloud Translation:** chạy trên mọi trình duyệt. Tạo khóa API chỉ cho phép Cloud Translation, rồi ghi vào tệp `.env` cạnh `package.json`:
+
+```sh
+TRANSLATE_KEY=khoa-cua-ban
+```
+
+Với cách này, **tên truyện và nội dung bài được gửi tới Google**, bút danh và tên tài khoản thì không. Mỗi bài chỉ dịch một lần cho mỗi thứ tiếng rồi lưu lại. Máy chủ dừng ở 450.000 ký tự mỗi tháng, đổi bằng `TRANSLATE_MONTHLY`. Bình luận và lời dẫn của bảng chưa được dịch.
+
 ## Sao lưu
 
 Tắt máy chủ rồi chép cả thư mục `data/`.

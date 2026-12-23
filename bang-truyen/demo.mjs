@@ -3,11 +3,11 @@ import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createApp } from './server.mjs'
+import { createApp, translateOptions } from './server.mjs'
 import { easyPassword, newToken, setUser } from './store.mjs'
 
 const dir = mkdtempSync(join(tmpdir(), 'bang-truyen-'))
-const { server, store } = createApp({ dataDir: dir })
+const { server, store } = createApp({ dataDir: dir, ...translateOptions() })
 const accounts = [['giaovien', 'gv', easyPassword()], ['hocsinh', 'hs', easyPassword()]]
 for (const [name, role, password] of accounts) await setUser(store, name, role, password)
 

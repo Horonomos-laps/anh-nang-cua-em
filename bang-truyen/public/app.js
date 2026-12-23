@@ -378,11 +378,95 @@ function commentBox(p) {
   const canSay = state.teacher || (state.board.open && state.board.comments && (state.member || !state.user))
   return { load, node: el('section', { className: 'comments' }, el('h3', {}, t('comments')), list, canSay && form) }
 }
-function readPost(p) {
+/* Dịch tự động: máy chủ dịch nếu có khóa Google, không thì nhờ trình duyệt dịch ngay trên máy. */
+let target = store.get('dich') // null: chưa chọn, '': không dịch
+const done = new Map(), failedKeys = new Set(), originals = new Set(), engines = new Map()
+const goal = () => target ?? (state.translate ? ui : '')
+const keyOf = p => [p.id, goal(), p.lang, p.title, p.body].join('|')
+const wants = p => goal() && p.lang !== goal() && (p.title || p.body)
+// Bài như người xem đang thấy: bản dịch nếu có, không thì bản gốc.
+function view(p) {
+  const found = wants(p) && !originals.has(p.id) && done.get(keyOf(p))
+  return found ? { ...p, ...found, lang: goal() } : p
+}
+const translatedLine = p => wants(p) && done.has(keyOf(p)) && el('p', { className: 'from' }, !originals.has(p.id) && t('translated', LANG_NAMES[p.lang]) + ' · ',
+  el('button', { type: 'button', onclick: () => { originals.has(p.id) ? originals.delete(p.id) : originals.add(p.id); drawBoard(); if (reading?.id === p.id) { document.querySelector('dialog.read').close(); readPost(p) } } },
+    t(originals.has(p.id) ? 'showTranslated' : 'original')))
+// Trình duyệt chỉ cho tải gói ngôn ngữ ngay sau một cú bấm, nên lỗi không được nhớ lại ở đây.
+function engine(from, to) {
+  const key = from + '|' + to
+  if (!engines.has(key)) {
+    const pair = { sourceLanguage: from, targetLanguage: to }
+    engines.set(key, (async () => {
+      if (from === 'other' || await Translator.availability(pair) === 'unavailable') throw Error('e_trLang')
+      return Translator.create(pair)
+    })())
+    engines.get(key).catch(() => engines.delete(key))
+  }
+  return engines.get(key)
+}
+async function translateOne(p, to) {
+  if (state.translate) return call('POST', `/posts/${p.id}/translation/${to}`)
+  const tool = await engine(p.lang, to)
+  // Dịch từng dòng để giữ nguyên cách xuống dòng của bài.
+  const each = async text => {
+    const lines = []
+    for (const line of text.split('\n')) lines.push(line.trim() ? await tool.translate(line) : '')
+    return lines.join('\n')
+  }
+  return { title: await each(p.title), body: await each(p.body) }
+}
+let translatingNow = false
+async function translateAll() {
+  if (translatingNow || !goal()) return
+  if (!state.translate && !('Translator' in self)) return
+  translatingNow = true
+  const missing = new Set()
+  let other = ''
+  const next = () => state.posts.find(p => wants(p) && !done.has(keyOf(p)) && !failedKeys.has(keyOf(p)) && !busy.has(keyOf(p)))
+  const busy = new Set()
+  const worker = async () => {
+    for (let p; (p = next());) {
+      const key = keyOf(p), to = goal()
+      busy.add(key)
+      try {
+        done.set(key, await translateOne(p, to))
+        redraw()
+      } catch (err) {
+        failedKeys.add(key)
+        if (err.message === 'e_trLang') missing.add(LANG_NAMES[p.lang])
+        else other = err.message.startsWith('e_') ? err.message : 'e_tr'
+      }
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()])
+  translatingNow = false
+  if (other) toast(t(other))
+  else if (missing.size) toast(t('e_trLang', [...missing].join(', ')))
+}
+let redrawTimer
+function redraw() {
+  clearTimeout(redrawTimer)
+  redrawTimer = setTimeout(() => { if (composing) waitingDraw = true; else drawBoard() }, 120)
+}
+const translateMenu = () => menu('dich', t('translate'), goal() ? `${t('translate')}: ${LANG_NAMES[goal()]}` : t('translate'),
+  [['', t('noTranslate')], ...Object.entries(LANG_NAMES).filter(([code]) => code !== 'other')], goal(), key => {
+    if (key && !state.translate && !('Translator' in self)) return toast(t('e_trNone'))
+    target = key
+    store.set('dich', key)
+    failedKeys.clear()
+    originals.clear()
+    // Gọi ngay trong cú bấm để trình duyệt cho phép tải gói ngôn ngữ.
+    if (key && !state.translate) for (const from of new Set(state.posts.filter(wants).map(p => p.lang))) engine(from, key).catch(() => {})
+    drawBoard()
+  })
+
+function readPost(raw) {
+  const p = view(raw)
   const talk = p.approved && (state.board.comments || p.comments > 0) ? commentBox(p) : null
   const dialog = openDialog('read p' + p.paper, p.image && el('img', { src: p.image.src, alt: '', width: p.image.width, height: p.image.height }),
-    el('h2', { lang: p.lang, dir: 'auto' }, p.title || t('noTitle')), p.body && el('p', { className: 'text', lang: p.lang, dir: 'auto' }, p.body), linkLine(p),
-    el('p', {}, `${p.pen} · ${LANG_NAMES[p.lang]}`), talk?.node, el('div', {}, el('button', { className: 'btn', onclick: () => dialog.close() }, t('close'))))
+    el('h2', { lang: p.lang, dir: 'auto' }, p.title || t('noTitle')), p.body && el('p', { className: 'text', lang: p.lang, dir: 'auto' }, p.body), translatedLine(raw), linkLine(p),
+    el('p', {}, `${p.pen} · ${LANG_NAMES[raw.lang]}`), talk?.node, el('div', {}, el('button', { className: 'btn', onclick: () => dialog.close() }, t('close'))))
   // Mở từ đầu bài, không nhảy xuống ô bình luận.
   dialog.tabIndex = -1
   dialog.focus()
@@ -390,23 +474,25 @@ function readPost(p) {
   if (!talk) return
   attempt(talk.load)()
   reading = talk
+  talk.id = p.id
   dialog.addEventListener('close', () => { if (reading === talk) reading = null })
 }
-function card(p) {
+function card(raw) {
+  const p = view(raw)
   const act = (path, method = 'POST') => attempt(async () => { await call(method, `/posts/${p.id}${path}`); await refresh() })
   const text = p.body && el('p', { className: 'text', lang: p.lang, dir: 'auto' }, p.body)
   const node = el('article', { className: 'card p' + p.paper, 'data-id': p.id },
-    p.image && el('img', { src: p.image.src, alt: '', width: p.image.width, height: p.image.height, loading: 'lazy', onclick: () => readPost(p) }),
+    p.image && el('img', { src: p.image.src, alt: '', width: p.image.width, height: p.image.height, loading: 'lazy', onclick: () => readPost(raw) }),
     el('div', { className: 'in' },
       !p.approved && el('span', { className: 'tag' }, t('pending')), p.pinned && el('span', { className: 'tag' }, t('pinned')),
       p.title && el('h3', { lang: p.lang, dir: 'auto' }, p.title), text,
-      text && el('button', { className: 'more', hidden: true, onclick: () => readPost(p) }, t('more')), linkLine(p),
-      el('div', { className: 'by' }, el('span', {}, el('b', { dir: 'auto' }, p.pen), ' · ', LANG_NAMES[p.lang], p.author && el('small', {}, el('br'), t('account', p.author))),
+      text && el('button', { className: 'more', hidden: true, onclick: () => readPost(raw) }, t('more')), translatedLine(raw), linkLine(p),
+      el('div', { className: 'by' }, el('span', {}, el('b', { dir: 'auto' }, p.pen), ' · ', LANG_NAMES[raw.lang], p.author && el('small', {}, el('br'), t('account', p.author))),
         p.approved && el('button', { className: 'heart', 'aria-pressed': String(p.loved), 'aria-label': `${t('love')} (${p.hearts})`, onclick: () => withUser(act('/heart')) }, icon(HEART), p.hearts || ''))),
     (p.edit || (p.approved && (state.board.comments || p.comments > 0))) && el('div', { className: 'do' },
-      p.approved && (state.board.comments || p.comments > 0) && el('button', { onclick: () => readPost(p) }, t('comments') + (p.comments ? ` (${p.comments})` : '')),
+      p.approved && (state.board.comments || p.comments > 0) && el('button', { onclick: () => readPost(raw) }, t('comments') + (p.comments ? ` (${p.comments})` : '')),
       state.teacher && !p.approved && el('button', { className: 'ok', onclick: act('/approve') }, t('approve')),
-      p.edit && el('button', { onclick: () => postForm(p) }, t('edit')),
+      p.edit && el('button', { onclick: () => postForm(raw) }, t('edit')),
       state.teacher && p.approved && el('button', { onclick: act('/pin') }, t(p.pinned ? 'unpin' : 'pin')),
       p.edit && el('button', { onclick: () => ask(t('removeAsk'), t('remove'), async () => { await call('DELETE', '/posts/' + p.id); await refresh() }) }, t('remove'))))
   return node
@@ -432,9 +518,9 @@ function slideshow(posts) {
   const stage = el('div', { className: 'stage' }), count = el('span')
   const go = step => {
     at = Math.max(0, Math.min(posts.length - 1, at + step))
-    const p = posts[at]
+    const raw = posts[at], p = view(raw)
     stage.replaceChildren(...[p.image && el('img', { src: p.image.src, alt: '' }), el('div', {}, p.title && el('h2', { lang: p.lang, dir: 'auto' }, p.title),
-      p.body && el('p', { className: 'text', lang: p.lang, dir: 'auto' }, p.body), el('p', {}, `${p.pen} · ${LANG_NAMES[p.lang]}`))].filter(Boolean))
+      p.body && el('p', { className: 'text', lang: p.lang, dir: 'auto' }, p.body), el('p', {}, `${p.pen} · ${LANG_NAMES[raw.lang]}`, p !== raw && ` · ${t('translated', LANG_NAMES[raw.lang])}`))].filter(Boolean))
     stage.scrollTop = 0
     dialog.className = 'slides p' + p.paper
     count.textContent = `${at + 1} / ${posts.length}`
@@ -472,7 +558,7 @@ function applySearch() {
   for (const p of state.posts) {
     const node = document.querySelector(`.card[data-id="${p.id}"]`)
     if (!node) continue
-    const all = plain([p.title, p.body, p.pen].join(' '))
+    const all = plain([p.title, p.body, p.pen, view(p).title, view(p).body].join(' '))
     node.hidden = !words.every(w => all.includes(w))
     if (!node.hidden) left++
   }
@@ -517,6 +603,7 @@ function drawBoard() {
         oncompositionstart: () => { composing = true }, oncompositionend: () => { composing = false; if (waitingDraw) drawBoard() }
       }),
       codes.length > 1 && menu('loc', t('postLang'), `${t('postLang')}: ${LANG_NAMES[filter] ?? t('all')}`, [['all', t('all')], ...codes.map(c => [c, LANG_NAMES[c]])], filter, pick),
+      posts.length > 0 && translateMenu(),
       teacher && waiting > 0 && el('button', { className: 'btn', 'aria-pressed': String(filter === 'waiting'), onclick: () => pick(filter === 'waiting' ? 'all' : 'waiting') }, `${t('onlyWaiting')} (${waiting})`)),
     !board.open && el('p', { className: 'note' }, t('closed')),
     !shown.length && el('p', { className: 'note' }, t(posts.length ? 'nothing' : canPost ? 'empty' : 'emptyClosed')),
@@ -534,6 +621,7 @@ function drawBoard() {
   }
   if (opened && document.getElementById(opened)) document.getElementById(opened).open = true
   applySearch()
+  translateAll()
   if (typing !== false && typing !== undefined && typing !== null) { const box = document.getElementById('tim'); box?.focus({ preventScroll: true }); box?.setSelectionRange(typing, typing) }
   if (scrolled) wall.scrollLeft = scrolled
   if (focused) document.querySelector(`.card[data-id="${focused.dataset.id}"]`)?.querySelectorAll('button')[order]?.focus({ preventScroll: true })

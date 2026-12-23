@@ -51,6 +51,10 @@ export function openStore(dir) {
       id INTEGER PRIMARY KEY, post INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, body TEXT NOT NULL,
       pen TEXT NOT NULL, author TEXT REFERENCES users(name) ON DELETE SET NULL, created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS comments_post ON comments(post);
+    CREATE TABLE IF NOT EXISTS translations (
+      post INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, lang TEXT NOT NULL,
+      title TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (post, lang));
+    CREATE TABLE IF NOT EXISTS translated (month TEXT PRIMARY KEY, chars INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS hearts (
       post INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
       user TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE, PRIMARY KEY (post, user));

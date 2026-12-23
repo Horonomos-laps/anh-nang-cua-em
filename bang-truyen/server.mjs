@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
 import { cleanJpeg } from './jpeg.mjs'
+import { googleTranslate } from './translate.mjs'
 import { checkPassword, digest, easyPassword, Limiter, MIN_PASSWORD, newSession, newToken, openStore, SESSION_MS, sessionOf, setUser, userName, validName } from './store.mjs'
 
 const root = import.meta.dirname
@@ -80,7 +81,7 @@ function image(value) {
   return clean
 }
 
-export function createApp({ dataDir = join(root, 'data'), secure = false, trustProxy = false, postsPer10Min = 12 } = {}) {
+export function createApp({ dataDir = join(root, 'data'), secure = false, trustProxy = false, postsPer10Min = 12, translate = null, translateMonthly = 450_000 } = {}) {
   const store = openStore(dataDir)
   const page = readFileSync(join(root, 'public/index.html'))
   const files = new Map(STATIC.map(name => ['/' + name, { type: TYPES[extname(name)], body: readFileSync(join(root, 'public', name)) }]))
@@ -163,6 +164,32 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
     return slug
   }
   const saveImage = (id, img) => store.run('INSERT OR REPLACE INTO images VALUES (?, ?, ?, ?, ?)', id, newToken(12), img.width, img.height, img.data)
+
+  // Mỗi bài chỉ dịch một lần cho mỗi thứ tiếng rồi lưu lại. Có trần theo tháng để không phát sinh tiền.
+  const translating = new Map()
+  async function translatePost(post, to) {
+    const saved = store.get('SELECT title, body FROM translations WHERE post = ? AND lang = ?', post.id, to)
+    if (saved) return saved
+    const month = new Date().toISOString().slice(0, 7), size = [...post.title + post.body].length
+    const count = n => store.run('INSERT INTO translated VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET chars = chars + excluded.chars', month, n)
+    if ((store.get('SELECT chars FROM translated WHERE month = ?', month)?.chars ?? 0) + size > translateMonthly) throw new HttpError(503, 'e_trFull')
+    count(size)
+    let result
+    try {
+      const parts = ['title', 'body'].filter(k => post[k])
+      const texts = parts.length ? await translate(parts.map(k => post[k]), post.lang, to) : []
+      result = { title: '', body: '', ...Object.fromEntries(parts.map((k, i) => [k, texts[i]])) }
+    } catch (err) {
+      count(-size)
+      console.error(err.message)
+      throw new HttpError(502, 'e_tr')
+    }
+    // Bài có thể vừa được sửa hoặc xóa trong lúc chờ dịch.
+    const now = store.get('SELECT title, body, lang FROM posts WHERE id = ?', post.id)
+    if (now && now.title === post.title && now.body === post.body && now.lang === post.lang)
+      store.run('INSERT OR REPLACE INTO translations VALUES (?, ?, ?, ?)', post.id, to, result.title, result.body)
+    return result
+  }
 
   async function api(req, res, path) {
     const method = req.method
@@ -303,7 +330,7 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
       if (!canRead(board, user)) needClass(board.class, user)
       const member = inClass(board.class, user)
       if (method === 'GET') return json(res, {
-        board: publicBoard(board), user, teacher, member, class: member ? { id: board.class, name: board.className, archived: !!board.archived } : null, posts: listPosts(board, user)
+        board: publicBoard(board), user, teacher, member, translate: !!translate, class: member ? { id: board.class, name: board.className, archived: !!board.archived } : null, posts: listPosts(board, user)
       })
       needTeacher()
       if (method === 'PUT') {
@@ -347,6 +374,15 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
       changed(board.id)
       return json(res, { approved: !!approved }, 201)
     }
+    if ((m = /^\/api\/posts\/(\d{1,15})\/translation\/([a-z]{2})$/.exec(path)) && method === 'POST') {
+      const post = store.get('SELECT p.*, b.public, b.class FROM posts p JOIN boards b ON b.id = p.board WHERE p.id = ?', +m[1])
+      if (!post || !canRead(post, user) || !(post.approved || canEdit(post, user))) throw new HttpError(404, 'e_missing')
+      if (!translate || !LANGS.includes(m[2]) || m[2] === post.lang) throw new HttpError(400, 'e_bad')
+      const key = `${post.id}|${m[2]}|${digest(post.lang + '|' + post.title + '|' + post.body)}`
+      if (!translating.has(key)) translating.set(key, translatePost(post, m[2]).finally(() => translating.delete(key)))
+      const { title, body } = await translating.get(key)
+      return json(res, { title, body })
+    }
     if ((m = /^\/api\/posts\/(\d{1,15})(?:\/(approve|pin|heart|comments))?$/.exec(path))) {
       const post = store.get('SELECT * FROM posts WHERE id = ?', +m[1])
       if (!post || !(post.approved || teacher || owns(post, user))) throw new HttpError(404, 'e_missing')
@@ -385,6 +421,7 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
             // Học sinh sửa bài đã duyệt thì bài phải duyệt lại.
             store.run('UPDATE posts SET title = ?, body = ?, pen = ?, lang = ?, link = ?, paper = ?, col = ?, approved = ? WHERE id = ?',
               next.title, next.body, next.pen, next.lang, next.link, next.paper, next.col, teacher ? post.approved : board.review ? 0 : 1, post.id)
+            store.run('DELETE FROM translations WHERE post = ?', post.id)
             if (img) saveImage(post.id, img)
             else if (body.image === null) store.run('DELETE FROM images WHERE post = ?', post.id)
           })
@@ -443,9 +480,13 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
   return { server, store }
 }
 
+export function translateOptions({ TRANSLATE_KEY, TRANSLATE_MONTHLY } = process.env) {
+  return TRANSLATE_KEY ? { translate: googleTranslate(TRANSLATE_KEY), translateMonthly: +(TRANSLATE_MONTHLY || 450_000) } : {}
+}
+
 if (process.argv[1] === import.meta.filename) {
   const { PORT = 3000, HOST = '127.0.0.1', DATA_DIR, SECURE, TRUST_PROXY } = process.env
-  const { server, store } = createApp({ dataDir: DATA_DIR, secure: SECURE === '1', trustProxy: TRUST_PROXY === '1' })
+  const { server, store } = createApp({ dataDir: DATA_DIR, secure: SECURE === '1', trustProxy: TRUST_PROXY === '1', ...translateOptions() })
   server.listen(+PORT, HOST, () => {
     console.log(`Bảng truyện tại http://${HOST}:${PORT}`)
     if (!store.get("SELECT 1 FROM users WHERE role = 'gv'")) console.log('Chưa có giáo viên. Mở cửa sổ khác và chạy: npm run teacher -- <tên>')
