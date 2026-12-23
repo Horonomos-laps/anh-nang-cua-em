@@ -124,7 +124,7 @@ const swatches = (legend, name, items, chosen) => el('fieldset', {}, el('legend'
   el('div', { className: 'swatches' }, items.map(([value, className], i) =>
     el('span', { className: 'swatch ' + className }, el('input', { type: 'radio', name, value, defaultChecked: value === chosen, 'aria-label': `${legend} ${i + 1}` })))))
 const check = (name, label, checked, help) => el('label', { className: 'check' }, el('input', { type: 'checkbox', name, defaultChecked: checked }), label, help && el('small', {}, help))
-let font = store.get('font') === 'thuong' ? 'thuong' : 'tay'
+let font = store.get('font') === 'tay' ? 'tay' : 'thuong'
 document.documentElement.dataset.font = font
 // Hai lựa chọn của riêng từng người: ngôn ngữ giao diện và kiểu chữ.
 const languagePicker = again => el('div', { className: 'row' },
