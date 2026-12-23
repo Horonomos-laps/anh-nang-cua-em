@@ -45,7 +45,7 @@ const signIn = async (name, pass = password) => {
 }
 const teacher = () => signIn('hoa')
 const makeBoard = async (c, extra = {}) =>
-  (await c.call('POST', '/api/boards', { title: 'Lớp', about: '', color: 'cam', columns: [], review: true, open: true, ...extra })).body.slug
+  (await c.call('POST', '/api/boards', { title: 'Lớp', about: '', color: 'kem', columns: [], review: true, open: true, ...extra })).body.slug
 const story = { title: 'Truyện', body: 'Ngày xưa <b>có</b>', pen: 'Mây', lang: 'vi', link: '', paper: 1, col: 0 }
 const posts = async (c, slug) => (await c.call('GET', '/api/boards/' + slug)).body.posts
 
@@ -159,6 +159,26 @@ test('tim: mỗi tài khoản một lần, bấm lại thì bỏ', async () => {
   assert.deepEqual([(await posts(a, slug))[0].hearts, (await posts(a, slug))[0].loved], [1, false])
 })
 
+test('bình luận: ai thấy, ai viết, ai xóa', async () => {
+  const gv = await teacher(), slug = await makeBoard(gv), a = await signIn('an'), b = await signIn('binh'), guest = client()
+  await a.call('POST', `/api/boards/${slug}/posts`, story)
+  const url = `/api/posts/${(await posts(a, slug))[0].id}/comments`, words = { body: 'Hay quá', pen: 'Gió' }
+  assert.equal((await b.call('GET', url)).status, 404)
+  assert.equal((await b.call('POST', url, words)).status, 404)
+  await gv.call('POST', url.replace('comments', 'approve'))
+  assert.equal((await guest.call('POST', url, words)).status, 401)
+  assert.equal((await b.call('POST', url, { ...words, body: ' ' })).body.error, 'e_noText')
+  assert.equal((await b.call('POST', url, words)).status, 200)
+  const [seen] = (await guest.call('GET', url)).body.comments
+  assert.deepEqual(seen, { id: seen.id, body: 'Hay quá', pen: 'Gió', edit: false })
+  assert.equal((await gv.call('GET', url)).body.comments[0].author, 'binh')
+  assert.equal((await a.call('DELETE', '/api/comments/' + seen.id)).status, 403)
+  assert.equal((await posts(guest, slug))[0].comments, 1)
+  assert.equal((await b.call('DELETE', '/api/comments/' + seen.id)).status, 200)
+  await gv.call('PUT', '/api/boards/' + slug, { title: 'Lớp', color: 'kem', columns: [], comments: false })
+  assert.equal((await b.call('POST', url, words)).body.error, 'e_noComments')
+})
+
 test('từ chối dữ liệu xấu', async () => {
   const gv = await teacher(), slug = await makeBoard(gv, { columns: ['A', 'B'] }), c = await signIn('an')
   const cases = { e_pen: { pen: ' ' }, e_lang: { lang: 'xx' }, e_link: { link: 'javascript:alert(1)' }, e_empty: { body: '' }, e_bad: { col: 2 }, e_image: { image: 'AAAA' }, e_long: { title: 'x'.repeat(121) } }
@@ -167,14 +187,14 @@ test('từ chối dữ liệu xấu', async () => {
     assert.deepEqual([res.status, res.body.error], [400, code])
   }
   assert.equal((await c.call('POST', `/api/boards/${slug}/posts`, { ...story, body: 'x'.repeat(7e6) }).catch(() => ({ status: 413 }))).status, 413)
-  assert.equal((await gv.call('POST', '/api/boards', { title: 'x', color: 'cam', columns: Array(9).fill('c') })).body.error, 'e_columns')
+  assert.equal((await gv.call('POST', '/api/boards', { title: 'x', color: 'kem', columns: Array(9).fill('c') })).body.error, 'e_columns')
 })
 
 test('bảng đóng thì học sinh không gửi hay sửa được', async () => {
   const gv = await teacher(), slug = await makeBoard(gv), a = await signIn('an')
   await a.call('POST', `/api/boards/${slug}/posts`, story)
   const { id } = (await posts(a, slug))[0]
-  await gv.call('PUT', '/api/boards/' + slug, { title: 'Lớp', color: 'cam', columns: [], open: false })
+  await gv.call('PUT', '/api/boards/' + slug, { title: 'Lớp', color: 'kem', columns: [], open: false })
   assert.equal((await a.call('POST', `/api/boards/${slug}/posts`, story)).status, 403)
   assert.equal((await a.call('PUT', '/api/posts/' + id, story)).status, 403)
   assert.equal((await a.call('DELETE', '/api/posts/' + id)).status, 200)

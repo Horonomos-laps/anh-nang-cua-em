@@ -7,11 +7,11 @@ import { checkPassword, digest, easyPassword, Limiter, MIN_PASSWORD, newSession,
 const root = import.meta.dirname
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 const STATIC = ['style.css', 'app.js', 'words.js', 'qrcode.js', 'icon.svg', 'fonts/latin.woff2', 'fonts/vietnamese.woff2', 'fonts/cyrillic.woff2', 'fonts/latin-ext.woff2', 'fonts/cyrillic-ext.woff2']
-export const COLORS = ['bien', 'cam', 'vang', 'tim', 'la', 'dem']
+export const COLORS = ['kem', 'suong', 'hong', 'la', 'tim', 'dem']
 export const LANGS = ['ko', 'en', 'vi', 'ru', 'mn', 'uz', 'kk', 'km', 'si', 'zh', 'ja', 'th', 'other']
 const PAPERS = 6
 const MAX_BODY = 6 * 1024 * 1024
-const MAX_POSTS = 1000
+const MAX_POSTS = 1000, MAX_COMMENTS = 300
 
 // code là khóa trong words.js, để trang báo lỗi bằng ngôn ngữ của người dùng.
 class HttpError extends Error {
@@ -80,7 +80,7 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
   const store = openStore(dataDir)
   const page = readFileSync(join(root, 'public/index.html'))
   const files = new Map(STATIC.map(name => ['/' + name, { type: TYPES[extname(name)], body: readFileSync(join(root, 'public', name)) }]))
-  const loginLimit = new Limiter(8, 15), postLimit = new Limiter(postsPer10Min, 10), networkLimit = new Limiter(300, 10)
+  const loginLimit = new Limiter(8, 15), postLimit = new Limiter(postsPer10Min, 10), networkLimit = new Limiter(300, 10), commentLimit = new Limiter(30, 10)
   const listeners = new Map()
 
   const setCookie = (res, name, value, ms) =>
@@ -95,7 +95,7 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
     if (!board) throw new HttpError(404, 'e_missing')
     return { ...board, columns: JSON.parse(board.columns) }
   }
-  const publicBoard = ({ slug, title, about, color, columns, review, open }) => ({ slug, title, about, color, columns, review: !!review, open: !!open })
+  const publicBoard = ({ slug, title, about, color, columns, review, open, comments }) => ({ slug, title, about, color, columns, review: !!review, open: !!open, comments: !!comments })
   const changed = board => { for (const res of listeners.get(board) ?? []) res.write('data: x\n\n') }
 
   const isTeacher = user => user?.role === 'gv'
@@ -106,13 +106,14 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
     const teacher = isTeacher(user), name = user?.name ?? ''
     return store.all(`SELECT p.*, i.key, i.width, i.height,
         (SELECT count(*) FROM hearts h WHERE h.post = p.id) AS hearts,
+        (SELECT count(*) FROM comments c WHERE c.post = p.id) AS comments,
         EXISTS (SELECT 1 FROM hearts h WHERE h.post = p.id AND h.user = ?) AS loved
       FROM posts p LEFT JOIN images i ON i.post = p.id
       WHERE p.board = ? AND (p.approved OR p.author = ? OR ?) ORDER BY p.pinned DESC, p.id DESC`,
     name, board.id, name, teacher ? 1 : 0).map(p => ({
       id: p.id, title: p.title, body: p.body, pen: p.pen, lang: p.lang, link: p.link, paper: p.paper,
       col: Math.min(p.col, Math.max(board.columns.length - 1, 0)), approved: !!p.approved, pinned: !!p.pinned, created: p.created,
-      hearts: p.hearts, loved: !!p.loved, mine: owns(p, user), edit: canEdit(p, user),
+      hearts: p.hearts, comments: p.comments, loved: !!p.loved, mine: owns(p, user), edit: canEdit(p, user),
       // Bút danh hiện với mọi người, tên tài khoản chỉ giáo viên thấy.
       ...teacher && { author: p.author },
       image: p.key ? { src: `/anh/${p.id}/${p.key}.jpg`, width: p.width, height: p.height } : null
@@ -125,7 +126,7 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
     if (!COLORS.includes(body.color) || !Array.isArray(body.columns)) throw new HttpError(400, 'e_bad')
     const columns = body.columns.map(name => text(name, 60)).filter(Boolean)
     if (columns.length > 8) throw new HttpError(400, 'e_columns')
-    return [title, text(body.about, 400, { lines: true }), body.color, JSON.stringify(columns), body.review === true ? 1 : 0, body.open === false ? 0 : 1]
+    return [title, text(body.about, 400, { lines: true }), body.color, JSON.stringify(columns), body.review === true ? 1 : 0, body.open === false ? 0 : 1, body.comments === false ? 0 : 1]
   }
   function postInput(body, board) {
     const post = {
@@ -219,7 +220,7 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
       if (method === 'POST') {
         needTeacher()
         const slug = newToken(9)
-        store.run('INSERT INTO boards (title, about, color, columns, review, open, slug, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        store.run('INSERT INTO boards (title, about, color, columns, review, open, comments, slug, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
           ...boardInput(await readBody(req)), slug, Date.now())
         return json(res, { slug }, 201)
       }
@@ -229,7 +230,7 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
       if (method === 'GET') return json(res, { board: publicBoard(board), user, teacher, posts: listPosts(board, user) })
       needTeacher()
       if (method === 'PUT') {
-        store.run('UPDATE boards SET title = ?, about = ?, color = ?, columns = ?, review = ?, open = ? WHERE id = ?', ...boardInput(await readBody(req)), board.id)
+        store.run('UPDATE boards SET title = ?, about = ?, color = ?, columns = ?, review = ?, open = ?, comments = ? WHERE id = ?', ...boardInput(await readBody(req)), board.id)
         changed(board.id)
         return json(res, { ok: true })
       }
@@ -268,12 +269,26 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
       changed(board.id)
       return json(res, { approved: !!approved }, 201)
     }
-    if ((m = /^\/api\/posts\/(\d{1,15})(?:\/(approve|pin|heart))?$/.exec(path))) {
+    if ((m = /^\/api\/posts\/(\d{1,15})(?:\/(approve|pin|heart|comments))?$/.exec(path))) {
       const post = store.get('SELECT * FROM posts WHERE id = ?', +m[1])
       if (!post || !(post.approved || teacher || owns(post, user))) throw new HttpError(404, 'e_missing')
       const board = store.get('SELECT * FROM boards WHERE id = ?', post.board)
       board.columns = JSON.parse(board.columns)
-      if (m[2] === 'heart' && method === 'POST') {
+      if (m[2] === 'comments' && method === 'GET') return json(res, {
+        comments: store.all('SELECT * FROM comments WHERE post = ? ORDER BY id', post.id).map(c => ({
+          id: c.id, body: c.body, pen: c.pen, edit: canEdit(c, user), ...teacher && { author: c.author }
+        }))
+      })
+      if (m[2] === 'comments' && method === 'POST') {
+        needUser()
+        if (!teacher && (!board.open || !board.comments)) throw new HttpError(403, 'e_noComments')
+        if (!teacher && !commentLimit.allow(user.name)) throw new HttpError(429, 'e_slow')
+        const body = await readBody(req), words = text(body.body, 500, { lines: true }), pen = text(body.pen, 40)
+        if (!words) throw new HttpError(400, 'e_noText')
+        if (!pen) throw new HttpError(400, 'e_pen')
+        if (store.get('SELECT count(*) AS n FROM comments WHERE post = ?', post.id).n >= MAX_COMMENTS) throw new HttpError(403, 'e_full')
+        store.run('INSERT INTO comments (post, body, pen, author, created) VALUES (?, ?, ?, ?, ?)', post.id, words, pen, user.name, Date.now())
+      } else if (m[2] === 'heart' && method === 'POST') {
         needUser()
         const { changes } = store.run('DELETE FROM hearts WHERE post = ? AND user = ?', post.id, user.name)
         if (!Number(changes)) store.run('INSERT INTO hearts VALUES (?, ?)', post.id, user.name)
@@ -300,6 +315,15 @@ export function createApp({ dataDir = join(root, 'data'), secure = false, trustP
         }
       } else throw new HttpError(404, 'e_missing')
       changed(board.id)
+      return json(res, { ok: true })
+    }
+    if ((m = /^\/api\/comments\/(\d{1,15})$/.exec(path)) && method === 'DELETE') {
+      needUser()
+      const comment = store.get('SELECT c.*, p.board FROM comments c JOIN posts p ON p.id = c.post WHERE c.id = ?', +m[1])
+      if (!comment) throw new HttpError(404, 'e_missing')
+      if (!canEdit(comment, user)) throw new HttpError(403, 'e_other')
+      store.run('DELETE FROM comments WHERE id = ?', comment.id)
+      changed(comment.board)
       return json(res, { ok: true })
     }
     throw new HttpError(404, 'e_missing')

@@ -1,7 +1,7 @@
 import qrcode from './qrcode.js'
 import { LANG_NAMES, WORDS } from './words.js'
 
-const COLORS = ['bien', 'cam', 'vang', 'tim', 'la', 'dem']
+const COLORS = ['kem', 'suong', 'hong', 'la', 'tim', 'dem']
 const app = document.getElementById('app')
 const slug = /^\/b\/([\w-]+)$/.exec(location.pathname)?.[1]
 // Bộ nhớ trình duyệt có thể bị chặn. Khi đó chỉ không nhớ lựa chọn.
@@ -23,14 +23,29 @@ function el(tag, props = {}, ...children) {
   node.append(...children.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false))
   return node
 }
-function heart() {
+function icon(d) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(svg.namespaceURI, 'path')
   svg.setAttribute('viewBox', '0 0 24 24')
   svg.setAttribute('aria-hidden', 'true')
-  path.setAttribute('d', 'M12 20.5S3.5 15.5 3.5 9.3A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.5 2.4C20.5 15.5 12 20.5 12 20.5z')
+  path.setAttribute('d', d)
   svg.append(path)
   return svg
 }
+const HEART = 'M12 20.5S3.5 15.5 3.5 9.3A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.5 2.4C20.5 15.5 12 20.5 12 20.5z'
+const GLOBE = 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM3 12h18M12 3c3 2.6 4 5.7 4 9s-1 6.4-4 9c-3-2.6-4-5.7-4-9s1-6.4 4-9z'
+// Nút bấm mở danh sách chọn. id giúp danh sách vẫn mở khi bảng tự vẽ lại.
+function menu(id, label, button, items, current, choose) {
+  const box = el('details', { className: 'menu', id }, el('summary', { 'aria-label': label, title: label }, button),
+    el('div', {}, items.map(([value, text]) => el('button', {
+      type: 'button', 'aria-pressed': String(value === current), onclick: () => { box.open = false; choose(value) }
+    }, text))))
+  return box
+}
+addEventListener('click', e => { for (const box of document.querySelectorAll('.menu[open]')) if (!box.contains(e.target)) box.open = false })
+addEventListener('keydown', e => {
+  const box = document.querySelector('.menu[open]')
+  if (e.key === 'Escape' && box) { box.open = false; box.firstChild.focus() }
+})
 let toastTimer
 function toast(text) {
   const box = document.getElementById('toast')
@@ -100,23 +115,23 @@ const swatches = (legend, name, items, chosen) => el('fieldset', {}, el('legend'
   el('div', { className: 'swatches' }, items.map(([value, className], i) =>
     el('span', { className: 'swatch ' + className }, el('input', { type: 'radio', name, value, defaultChecked: value === chosen, 'aria-label': `${legend} ${i + 1}` })))))
 const check = (name, label, checked, help) => el('label', { className: 'check' }, el('input', { type: 'checkbox', name, defaultChecked: checked }), label, help && el('small', {}, help))
-const languagePicker = again => el('select', {
-  className: 'ui', 'aria-label': 'Language', onchange: e => { ui = e.target.value; store.set('ui', ui); again() }
-}, Object.keys(WORDS).map(code => el('option', { value: code, selected: code === ui, lang: code }, LANG_NAMES[code])))
+const languagePicker = again => menu('ngon-ngu', LANG_NAMES[ui], icon(GLOBE), Object.keys(WORDS).map(code => [code, LANG_NAMES[code]]), ui,
+  code => { ui = code; store.set('ui', ui); again() })
 
 function boardForm(board, done) {
-  const b = board ?? { title: '', about: '', color: 'bien', columns: [], review: false, open: true }
+  const b = board ?? { title: '', about: '', color: 'kem', columns: [], review: false, open: true, comments: true }
   openForm(board ? t('settings') : t('newBoard'), [
     field(t('boardTitle'), el('input', { className: 'field', name: 'title', maxLength: 100, value: b.title })),
     field(t('about'), el('textarea', { className: 'field', name: 'about', maxLength: 400, value: b.about })),
     swatches(t('color'), 'color', COLORS.map(c => [c, c]), b.color),
     field(t('columns'), el('textarea', { className: 'field', name: 'columns', value: b.columns.join('\n') }), t('columnsHelp')),
     check('review', t('review'), b.review, t('reviewHelp')),
+    check('comments', t('comments'), b.comments, t('commentsHelp')),
     board && check('open', t('open'), b.open)
   ], board ? t('save') : t('create'), async data => {
     const value = {
       title: data.get('title'), about: data.get('about'), color: data.get('color'), columns: data.get('columns').split('\n'),
-      review: data.has('review'), open: !board || data.has('open')
+      review: data.has('review'), comments: data.has('comments'), open: !board || data.has('open')
     }
     done(await call(board ? 'PUT' : 'POST', '/boards' + (board ? '/' + board.slug : ''), value))
   }, board && (dialog => el('button', {
@@ -279,10 +294,50 @@ function postForm(post) {
 }
 
 const linkLine = p => p.link && el('a', { className: 'link', href: p.link, target: '_blank', rel: 'noopener noreferrer nofollow' }, new URL(p.link).hostname)
+let reading = null // bài đang mở và cách tải lại bình luận của nó
+function commentBox(p) {
+  const list = el('ul', { className: 'people' })
+  const load = async () => {
+    const { comments } = await call('GET', `/posts/${p.id}/comments`)
+    list.replaceChildren(...comments.length ? comments.map(c => el('li', {}, el('b', { dir: 'auto' }, c.pen), c.author && el('small', {}, ' · ' + t('account', c.author)),
+      el('p', { className: 'words', dir: 'auto' }, c.body),
+      c.edit && el('div', { className: 'do' }, el('button', { onclick: () => ask(t('removeCommentAsk'), t('remove'), async () => { await call('DELETE', '/comments/' + c.id); await load() }) }, t('remove')))))
+      : [el('li', {}, t('noComments'))])
+  }
+  // Khách đăng nhập xong thì mở lại bài để có ô viết.
+  const form = !state.user ? el('button', { className: 'btn', onclick: () => withUser(() => { document.querySelector('dialog.read')?.close(); readPost(p) }) }, t('comment'))
+    : el('form', {
+      className: 'say', noValidate: true, onsubmit: async e => {
+        e.preventDefault()
+        const data = new FormData(form), button = form.querySelector('button')
+        button.disabled = true
+        try {
+          await call('POST', `/posts/${p.id}/comments`, { body: data.get('body'), pen: data.get('pen') })
+          store.set('pen:' + state.user.name, data.get('pen'))
+          form.elements.body.value = ''
+          await load()
+        } catch (err) { toast(t(err.message)) }
+        button.disabled = false
+      }
+    }, field(t('comment'), el('textarea', { className: 'field', name: 'body', dir: 'auto', maxLength: 500 })),
+    field(t('pen'), el('input', { className: 'field', name: 'pen', dir: 'auto', maxLength: 40, autocomplete: 'off', value: store.get('pen:' + state.user.name) ?? '' }), t('penHelp')),
+    el('div', {}, el('button', { className: 'btn main' }, t('send'))))
+  const canSay = state.teacher || (state.board.open && state.board.comments)
+  return { load, node: el('section', { className: 'comments' }, el('h3', {}, t('comments')), list, canSay && form) }
+}
 function readPost(p) {
+  const talk = p.approved && (state.board.comments || p.comments > 0) ? commentBox(p) : null
   const dialog = openDialog('read p' + p.paper, p.image && el('img', { src: p.image.src, alt: '', width: p.image.width, height: p.image.height }),
     el('h2', { lang: p.lang, dir: 'auto' }, p.title || t('noTitle')), p.body && el('p', { className: 'text', lang: p.lang, dir: 'auto' }, p.body), linkLine(p),
-    el('p', {}, `${p.pen} · ${LANG_NAMES[p.lang]}`), el('div', {}, el('button', { className: 'btn', autofocus: true, onclick: () => dialog.close() }, t('close'))))
+    el('p', {}, `${p.pen} · ${LANG_NAMES[p.lang]}`), talk?.node, el('div', {}, el('button', { className: 'btn', onclick: () => dialog.close() }, t('close'))))
+  // Mở từ đầu bài, không nhảy xuống ô bình luận.
+  dialog.tabIndex = -1
+  dialog.focus()
+  dialog.scrollTop = 0
+  if (!talk) return
+  attempt(talk.load)()
+  reading = talk
+  dialog.addEventListener('close', () => { if (reading === talk) reading = null })
 }
 function card(p) {
   const act = (path, method = 'POST') => attempt(async () => { await call(method, `/posts/${p.id}${path}`); await refresh() })
@@ -294,12 +349,13 @@ function card(p) {
       p.title && el('h3', { lang: p.lang, dir: 'auto' }, p.title), text,
       text && el('button', { className: 'more', hidden: true, onclick: () => readPost(p) }, t('more')), linkLine(p),
       el('div', { className: 'by' }, el('span', {}, el('b', { dir: 'auto' }, p.pen), ' · ', LANG_NAMES[p.lang], p.author && el('small', {}, el('br'), t('account', p.author))),
-        p.approved && el('button', { className: 'heart', 'aria-pressed': String(p.loved), 'aria-label': `${t('love')} (${p.hearts})`, onclick: () => withUser(act('/heart')) }, heart(), p.hearts || ''))),
-    p.edit && el('div', { className: 'do' },
+        p.approved && el('button', { className: 'heart', 'aria-pressed': String(p.loved), 'aria-label': `${t('love')} (${p.hearts})`, onclick: () => withUser(act('/heart')) }, icon(HEART), p.hearts || ''))),
+    (p.edit || (p.approved && (state.board.comments || p.comments > 0))) && el('div', { className: 'do' },
+      p.approved && (state.board.comments || p.comments > 0) && el('button', { onclick: () => readPost(p) }, t('comments') + (p.comments ? ` (${p.comments})` : '')),
       state.teacher && !p.approved && el('button', { className: 'ok', onclick: act('/approve') }, t('approve')),
-      el('button', { onclick: () => postForm(p) }, t('edit')),
+      p.edit && el('button', { onclick: () => postForm(p) }, t('edit')),
       state.teacher && p.approved && el('button', { onclick: act('/pin') }, t(p.pinned ? 'unpin' : 'pin')),
-      el('button', { onclick: () => ask(t('removeAsk'), t('remove'), async () => { await call('DELETE', '/posts/' + p.id); await refresh() }) }, t('remove'))))
+      p.edit && el('button', { onclick: () => ask(t('removeAsk'), t('remove'), async () => { await call('DELETE', '/posts/' + p.id); await refresh() }) }, t('remove'))))
   return node
 }
 
@@ -327,15 +383,15 @@ function drawBoard() {
   const scrolled = document.querySelector('.wall.cols')?.scrollLeft
   const waiting = posts.filter(p => !p.approved).length
   const codes = Object.keys(LANG_NAMES).filter(code => posts.some(p => p.lang === code))
-  const filters = [['all', t('all')], ...teacher && waiting ? [['waiting', `${t('onlyWaiting')} (${waiting})`]] : [], ...codes.length > 1 ? codes.map(c => [c, LANG_NAMES[c]]) : []]
-  if (!filters.some(([key]) => key === filter)) filter = 'all'
+  if (filter === 'waiting' ? !(teacher && waiting) : !codes.includes(filter)) filter = 'all'
   const shown = posts.filter(p => filter === 'all' || (filter === 'waiting' ? !p.approved : p.lang === filter))
   lanes = laneCount()
   const columns = board.columns.length
   const wall = el('div', { className: 'wall' + (columns ? ' cols' : '') },
     Array.from({ length: columns || lanes }, (_, i) => el('section', { className: 'lane' }, columns ? el('h2', {}, board.columns[i]) : null)))
   wall.style.setProperty('--n', lanes)
-  const canPost = board.open || teacher
+  const canPost = board.open || teacher, pick = key => { filter = key; drawBoard() }
+  const opened = document.querySelector('.menu[open]')?.id
   app.replaceChildren(el('main', { className: 'board ' + board.color },
     el('header', { className: 'top' }, el('div', {}, el('h1', {}, board.title), board.about && el('p', {}, board.about)), el('div', { className: 'row' },
       user && el('a', { className: 'btn quiet', href: '/' }, t('back')),
@@ -343,8 +399,9 @@ function drawBoard() {
       teacher && el('button', { className: 'btn', onclick: () => boardForm(board, refresh) }, t('settings')), languagePicker(drawBoard),
       user ? el('button', { className: 'btn quiet', title: user.name, onclick: attempt(async () => { await call('POST', '/logout'); await refresh() }) }, t('logout'))
         : el('button', { className: 'btn quiet', onclick: () => withUser(() => {}) }, t('login')))),
-    el('nav', { className: 'filter', hidden: filters.length < 2 }, filters.map(([key, label]) =>
-      el('button', { 'aria-pressed': String(key === filter), onclick: () => { filter = key; drawBoard() } }, label))),
+    el('div', { className: 'filter' },
+      codes.length > 1 && menu('loc', t('postLang'), `${t('postLang')}: ${LANG_NAMES[filter] ?? t('all')}`, [['all', t('all')], ...codes.map(c => [c, LANG_NAMES[c]])], filter, pick),
+      teacher && waiting > 0 && el('button', { className: 'btn', 'aria-pressed': String(filter === 'waiting'), onclick: () => pick(filter === 'waiting' ? 'all' : 'waiting') }, `${t('onlyWaiting')} (${waiting})`)),
     !board.open && el('p', { className: 'note' }, t('closed')),
     !shown.length && el('p', { className: 'note' }, t(posts.length ? 'nothing' : canPost ? 'empty' : 'emptyClosed')),
     wall, canPost && el('button', { className: 'add', onclick: () => withUser(() => postForm()) }, '+ ' + t('write'))))
@@ -358,6 +415,7 @@ function drawBoard() {
     if (text && text.scrollHeight > text.clientHeight + 2) node.querySelector('.more').hidden = false
     heights[to] += node.offsetHeight + 16
   }
+  if (opened && document.getElementById(opened)) document.getElementById(opened).open = true
   if (scrolled) wall.scrollLeft = scrolled
   if (focused) document.querySelector(`.card[data-id="${focused.dataset.id}"]`)?.querySelectorAll('button')[order]?.focus({ preventScroll: true })
 }
@@ -368,6 +426,7 @@ async function refresh() {
   if (turn !== latest) return
   state = data
   drawBoard()
+  reading?.load().catch(() => {})
 }
 async function startBoard() {
   try { await refresh() } catch (err) {
